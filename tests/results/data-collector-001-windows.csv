@@ -1,0 +1,15 @@
+﻿test_id,description,expected,actual,status
+AIM-DATA-TC-001,Automated frame extraction,PASS,PASS,PASS
+AIM-DATA-TC-002,Automated SHA256 test,PASS,PASS,PASS
+AIM-DATA-TC-003,Real video compatibility,2,2,PASS
+AIM-DATA-TC-004,Lower recording decoded frames,13726,13726,PASS
+AIM-DATA-TC-005,Upper recording decoded frames,16659,16659,PASS
+AIM-DATA-TC-006,Extracted image count,1015,1015,PASS
+AIM-DATA-TC-007,Native resolution preservation,1015,1015,PASS
+AIM-DATA-TC-008,Readable images,1015,1015,PASS
+AIM-DATA-TC-009,Metadata generation,PASS,PASS,PASS
+AIM-DATA-TC-010,Lower recording hash integrity,PASS,PASS,PASS
+AIM-DATA-TC-011,Upper recording hash integrity,PASS,PASS,PASS
+AIM-DATA-TC-012,Manifest records,1015,1015,PASS
+AIM-DATA-TC-013,Missing image references,0,0,PASS
+AIM-DATA-TC-014,Duplicate manifest references,0,0,PASS
