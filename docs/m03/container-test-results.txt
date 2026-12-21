@@ -1,0 +1,17 @@
+test_channels (test_catalog.CatalogTests.test_channels) ... ok
+test_cross_build (test_catalog.CatalogTests.test_cross_build) ... ok
+test_cross_station (test_catalog.CatalogTests.test_cross_station) ... ok
+test_multiple_groups (test_catalog.CatalogTests.test_multiple_groups) ... ok
+test_no_overwrite (test_catalog.CatalogTests.test_no_overwrite) ... ok
+test_null_key (test_catalog.CatalogTests.test_null_key) ... ok
+test_roundtrip (test_catalog.CatalogTests.test_roundtrip) ... ok
+test_unlisted_bespoke (test_catalog.CatalogTests.test_unlisted_bespoke) ... ok
+test_wrong_kind (test_catalog.CatalogTests.test_wrong_kind) ... ok
+test_wrong_size (test_catalog.CatalogTests.test_wrong_size) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.570s
+
+OK
+Python 3.13.5
+Linux-6.18.64-x86_64-with-glibc2.41 3.46.1

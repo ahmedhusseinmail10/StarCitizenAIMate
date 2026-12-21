@@ -1,0 +1,133 @@
+{
+  "builds": [
+    {
+      "id": "demo-live",
+      "channel": "LIVE",
+      "version": "SYNTHETIC",
+      "source": "AIMate test fixture; not game data",
+      "synthetic": 1
+    },
+    {
+      "id": "demo-ptu",
+      "channel": "PTU",
+      "version": "SYNTHETIC",
+      "source": "AIMate test fixture; not game data",
+      "synthetic": 1
+    },
+    {
+      "id": "demo-eptu",
+      "channel": "EPTU",
+      "version": "SYNTHETIC",
+      "source": "AIMate test fixture; not game data",
+      "synthetic": 1
+    }
+  ],
+  "ships": [
+    {
+      "build": "demo-live",
+      "id": "demo-ship",
+      "name": "Synthetic ship",
+      "manufacturer": "Fixture"
+    }
+  ],
+  "stations": [
+    {
+      "build": "demo-live",
+      "ship": "demo-ship",
+      "id": "top",
+      "name": "Top",
+      "kind": "MANNED"
+    }
+  ],
+  "weapons": [
+    {
+      "build": "demo-live",
+      "id": "laser",
+      "name": "Synthetic laser",
+      "size": 2,
+      "kind": "ENERGY",
+      "bespoke": 0
+    },
+    {
+      "build": "demo-live",
+      "id": "special",
+      "name": "Synthetic bespoke",
+      "size": 2,
+      "kind": "ENERGY",
+      "bespoke": 1
+    }
+  ],
+  "mounts": [
+    {
+      "build": "demo-live",
+      "ship": "demo-ship",
+      "station": "top",
+      "id": "left",
+      "size": 2,
+      "kind": "ENERGY"
+    }
+  ],
+  "compatibility": [
+    {
+      "build": "demo-live",
+      "ship": "demo-ship",
+      "station": "top",
+      "mount": "left",
+      "weapon": "laser",
+      "size": 2,
+      "kind": "ENERGY"
+    }
+  ],
+  "loadouts": [
+    {
+      "build": "demo-live",
+      "ship": "demo-ship",
+      "station": "top",
+      "id": "default"
+    }
+  ],
+  "equipped": [
+    {
+      "build": "demo-live",
+      "ship": "demo-ship",
+      "station": "top",
+      "loadout": "default",
+      "mount": "left",
+      "weapon": "laser"
+    }
+  ],
+  "firing_groups": [
+    {
+      "build": "demo-live",
+      "ship": "demo-ship",
+      "station": "top",
+      "loadout": "default",
+      "id": "one"
+    },
+    {
+      "build": "demo-live",
+      "ship": "demo-ship",
+      "station": "top",
+      "loadout": "default",
+      "id": "two"
+    }
+  ],
+  "group_members": [
+    {
+      "build": "demo-live",
+      "ship": "demo-ship",
+      "station": "top",
+      "loadout": "default",
+      "group_id": "one",
+      "mount": "left"
+    },
+    {
+      "build": "demo-live",
+      "ship": "demo-ship",
+      "station": "top",
+      "loadout": "default",
+      "group_id": "two",
+      "mount": "left"
+    }
+  ]
+}
