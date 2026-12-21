@@ -1,0 +1,12 @@
+# Roadmap
+- M00: Repository setup (initial commit verified)
+- M01: Development environment (smoke tests verified)
+- M02: Requirements and test baseline (review pending)
+- M03: Ship/turret/weapon database
+- M04: Patch management
+- M05: Visual model
+- M06: Independent turret simulator
+- M07: Training optimization
+- M08: Lightweight utility
+- M09: Two-PC and low-spec testing
+- M10: Alpha release

@@ -1,0 +1,11 @@
+name: Baseline checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  metadata:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate metadata
+        run: python scripts/check-baseline.py

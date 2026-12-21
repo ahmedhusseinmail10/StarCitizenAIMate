@@ -1,0 +1,14 @@
+test_id,description,status,observed_evidence,source
+AIM-ENV-TC-001,Python isolation,PASS,Python 3.12.10; executable and pip in .venv,Owner console output; not independently rerun
+AIM-ENV-TC-002,Workspace creation,PASS,10 directories created across G F D E,Owner console output; not independently rerun
+AIM-ENV-TC-003,Git sync,PASS,3eff3fd pushed; main clean and synchronized before snapshot,Owner console output; not independently rerun
+AIM-ENV-TC-004,PyTorch installation,PASS,2.12.0+cu130; torchvision 0.27.0+cu130,Owner console output; not independently rerun
+AIM-ENV-TC-005,Supporting libraries,PASS,pip reported successful installation,Owner console output; not independently rerun
+AIM-ENV-TC-006,Dependency compatibility,PASS,No broken requirements found,Owner console output; not independently rerun
+AIM-ENV-TC-007,Imports,PASS,All imports passed; CUDA True; Azure and CPU providers listed,Owner console output; not independently rerun
+AIM-GPU-TC-001,CUDA detection,PASS,RTX 4080 SUPER; CUDA 13.0; True,Owner console output; not independently rerun
+AIM-GPU-TC-002,GPU properties,PASS,15.99 GiB; capability 8.9; 1 GPU; BF16 True,Owner console output; not independently rerun
+AIM-GPU-TC-003,Matrix calculation,PASS,4096x4096; finite; 60.51 ms; 136.12 MiB allocated,Owner console output; not independently rerun
+AIM-GPU-TC-004,Training step,PASS,AdamW step completed; loss 1.345979928970337; cuda:0,Owner console output; not independently rerun
+AIM-VIS-TC-001,OpenCV,PASS,1080x1920x3 to 640x640 grayscale,Owner console output; not independently rerun
+AIM-INF-TC-001,CPU inference,PASS,"ReLU [-1,2,-3] -> [0,2,0]; CPUExecutionProvider",Owner console output; not independently rerun

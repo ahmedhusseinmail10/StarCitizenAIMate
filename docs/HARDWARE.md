@@ -1,0 +1,2 @@
+# Owner development hardware
+Windows 11 Pro build 26300; Ryzen 9 9950X3D 16c/32t; 64 GB installed, 61.65 GiB usable; RTX 4080 SUPER 15.99 GiB reported by PyTorch, driver 621.47. Python 3.12.10 venv; Git 2.56.1; VS Code 1.151.1; Visual Studio Community 2026 18.8.2 desktop workload detected; SDKs 8.0.422, 10.0.302, 10.0.405. Laptop reported RTX 5070 Ti, 32 GB RAM, not tested. VS licensing/expiration and WPF compilation pending. No hardware benchmark claimed.

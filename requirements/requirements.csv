@@ -1,0 +1,41 @@
+id,requirement,acceptance,status
+AIM-CORE-001,Lightweight Windows utility,Install and launch on supported Windows 11 host,PROPOSED
+AIM-CORE-002,CPU-only inference,Run exported model with CPUExecutionProvider,PROPOSED
+AIM-CORE-003,NVIDIA AMD Intel compatibility,Test CPU fallback on each hardware family; acceleration optional,PROPOSED
+AIM-CORE-004,Offline operation,Run core features with network disconnected,PROPOSED
+AIM-CORE-005,Adaptive resources,Enforce configured resource limits and degrade gracefully,PROPOSED
+AIM-CORE-006,Two-PC operation,Authenticated LAN inference with local fallback,PROPOSED
+AIM-TUR-001,Universal ship profiles,Load two distinct versioned ship profiles,PROPOSED
+AIM-TUR-002,Configurable turret stations,Validate mount and station constraints,PROPOSED
+AIM-TUR-003,Weapon size and type,Reject incompatible weapon size/type,PROPOSED
+AIM-TUR-004,Multiple weapon groups,Simulate independent group selection,PROPOSED
+AIM-TUR-005,Energy and ballistic simulation,Verify energy recharge and ammunition depletion,PROPOSED
+AIM-TUR-006,Missile and torpedo profiles,Validate bespoke and ordnance metadata in simulator,PROPOSED
+AIM-TUR-007,Shared visual model,Evaluate held-out simulated HUDs across ship profiles,PROPOSED
+AIM-UPD-001,Versioned game data,Record source and game build for each profile,PROPOSED
+AIM-UPD-002,LIVE PTU EPTU isolation,Switch channels without cross-contamination,PROPOSED
+AIM-UPD-003,Incremental training,Compare candidate against frozen regression set,PROPOSED
+AIM-UPD-004,Independent model and data updates,Update either artifact without replacing the other,PROPOSED
+AIM-UPD-005,Rollback,Restore last verified compatible manifest,PROPOSED
+AIM-PERF-001,FPS impact below 5 percent target,Compare repeated paired runs on target PC; no automated game control,PROPOSED
+AIM-PERF-002,Lite RAM below 1 GiB target,Measure peak process-tree working set during representative run,PROPOSED
+AIM-PERF-003,Lite VRAM below 1 GiB target,Measure incremental GPU memory during representative run,PROPOSED
+AIM-UI-001,Approved logo and black silver cyan theme,Owner approves UI and exact logo asset,PROPOSED
+AIM-REL-001,Standalone Windows installer,Install and uninstall on clean Windows VM without Python,PROPOSED
+AIM-COST-001,No mandatory paid APIs,Audit runtime network and dependencies,PROPOSED
+AIM-COST-002,No mandatory cloud services,Demonstrate offline operation,PROPOSED
+AIM-COST-003,SQLite instead of SQL Server,Inspect database dependencies,PROPOSED
+AIM-COST-004,Free eligible development tools,Verify applicable license terms,PROPOSED
+AIM-COST-005,No mandatory runtime subscription,Install on clean host without paid account,PROPOSED
+AIM-COST-006,Approval before paid dependency,Review dependency change policy,PROPOSED
+AIM-COST-007,Distribution license review,Inventory licenses and notices before release,PROPOSED
+AIM-STOR-001,Configurable datasets,Override dataset path,PROPOSED
+AIM-STOR-002,Configurable models,Override model path,PROPOSED
+AIM-STOR-003,Configurable temp,Override temp path,PROPOSED
+AIM-STOR-004,Separate drives,Test distinct workspace and cache volumes,PROPOSED
+AIM-STOR-005,Free space monitoring,Warn and stop safely at configured threshold,PROPOSED
+AIM-STOR-006,Checkpoint retention,Prune only eligible old checkpoints,PROPOSED
+AIM-STOR-007,Automated backup,Restore sample backup and verify hash,PROPOSED
+AIM-STOR-008,No hardcoded drive letters,Run with alternate root,PROPOSED
+AIM-STOR-009,Single drive support,Run all paths on one volume,PROPOSED
+AIM-STOR-010,Exclude large files,Verify git ignore rules and CI size check,PROPOSED

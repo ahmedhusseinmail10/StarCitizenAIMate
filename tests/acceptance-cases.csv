@@ -1,0 +1,41 @@
+test_id,requirement_id,procedure_and_expected,status
+TC-AIM-CORE-001,AIM-CORE-001,Install and launch on supported Windows 11 host,NOT_RUN
+TC-AIM-CORE-002,AIM-CORE-002,Run exported model with CPUExecutionProvider,NOT_RUN
+TC-AIM-CORE-003,AIM-CORE-003,Test CPU fallback on each hardware family; acceleration optional,NOT_RUN
+TC-AIM-CORE-004,AIM-CORE-004,Run core features with network disconnected,NOT_RUN
+TC-AIM-CORE-005,AIM-CORE-005,Enforce configured resource limits and degrade gracefully,NOT_RUN
+TC-AIM-CORE-006,AIM-CORE-006,Authenticated LAN inference with local fallback,NOT_RUN
+TC-AIM-TUR-001,AIM-TUR-001,Load two distinct versioned ship profiles,NOT_RUN
+TC-AIM-TUR-002,AIM-TUR-002,Validate mount and station constraints,NOT_RUN
+TC-AIM-TUR-003,AIM-TUR-003,Reject incompatible weapon size/type,NOT_RUN
+TC-AIM-TUR-004,AIM-TUR-004,Simulate independent group selection,NOT_RUN
+TC-AIM-TUR-005,AIM-TUR-005,Verify energy recharge and ammunition depletion,NOT_RUN
+TC-AIM-TUR-006,AIM-TUR-006,Validate bespoke and ordnance metadata in simulator,NOT_RUN
+TC-AIM-TUR-007,AIM-TUR-007,Evaluate held-out simulated HUDs across ship profiles,NOT_RUN
+TC-AIM-UPD-001,AIM-UPD-001,Record source and game build for each profile,NOT_RUN
+TC-AIM-UPD-002,AIM-UPD-002,Switch channels without cross-contamination,NOT_RUN
+TC-AIM-UPD-003,AIM-UPD-003,Compare candidate against frozen regression set,NOT_RUN
+TC-AIM-UPD-004,AIM-UPD-004,Update either artifact without replacing the other,NOT_RUN
+TC-AIM-UPD-005,AIM-UPD-005,Restore last verified compatible manifest,NOT_RUN
+TC-AIM-PERF-001,AIM-PERF-001,Compare repeated paired runs on target PC; no automated game control,NOT_RUN
+TC-AIM-PERF-002,AIM-PERF-002,Measure peak process-tree working set during representative run,NOT_RUN
+TC-AIM-PERF-003,AIM-PERF-003,Measure incremental GPU memory during representative run,NOT_RUN
+TC-AIM-UI-001,AIM-UI-001,Owner approves UI and exact logo asset,NOT_RUN
+TC-AIM-REL-001,AIM-REL-001,Install and uninstall on clean Windows VM without Python,NOT_RUN
+TC-AIM-COST-001,AIM-COST-001,Audit runtime network and dependencies,NOT_RUN
+TC-AIM-COST-002,AIM-COST-002,Demonstrate offline operation,NOT_RUN
+TC-AIM-COST-003,AIM-COST-003,Inspect database dependencies,NOT_RUN
+TC-AIM-COST-004,AIM-COST-004,Verify applicable license terms,NOT_RUN
+TC-AIM-COST-005,AIM-COST-005,Install on clean host without paid account,NOT_RUN
+TC-AIM-COST-006,AIM-COST-006,Review dependency change policy,NOT_RUN
+TC-AIM-COST-007,AIM-COST-007,Inventory licenses and notices before release,NOT_RUN
+TC-AIM-STOR-001,AIM-STOR-001,Override dataset path,NOT_RUN
+TC-AIM-STOR-002,AIM-STOR-002,Override model path,NOT_RUN
+TC-AIM-STOR-003,AIM-STOR-003,Override temp path,NOT_RUN
+TC-AIM-STOR-004,AIM-STOR-004,Test distinct workspace and cache volumes,NOT_RUN
+TC-AIM-STOR-005,AIM-STOR-005,Warn and stop safely at configured threshold,NOT_RUN
+TC-AIM-STOR-006,AIM-STOR-006,Prune only eligible old checkpoints,NOT_RUN
+TC-AIM-STOR-007,AIM-STOR-007,Restore sample backup and verify hash,NOT_RUN
+TC-AIM-STOR-008,AIM-STOR-008,Run with alternate root,NOT_RUN
+TC-AIM-STOR-009,AIM-STOR-009,Run all paths on one volume,NOT_RUN
+TC-AIM-STOR-010,AIM-STOR-010,Verify git ignore rules and CI size check,NOT_RUN
