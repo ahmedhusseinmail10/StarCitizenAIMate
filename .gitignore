@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.vs/
+bin/
+obj/
+*.pt
+*.pth
+*.onnx
+*.safetensors
+.env
