@@ -1,0 +1,16 @@
+requirement,requirement_description,acceptance_id,procedure_expected,coverage,windows_status
+AIM-ANN-001,Graphical AIMate interface,AIM-ANN-TC-001,Launch and inspect black/silver/cyan UI,GUI smoke + Windows visual review,NOT_RUN
+AIM-ANN-002,Automatic dataset discovery,AIM-ANN-TC-002,Find manifest pairs in workspace,test_discovery,NOT_RUN
+AIM-ANN-003,Resolution-independent preview,AIM-ANN-TC-003,Preserve aspect ratio at different window sizes,test_preview + Windows resize,NOT_RUN
+AIM-ANN-004,Navigation and shortcuts,AIM-ANN-TC-004,"Navigate first/last, slider and Alt arrows",test_gui + manual,NOT_RUN
+AIM-ANN-005,Multiple labels,AIM-ANN-TC-005,Save and reopen two labels,test_labels_and_recovery,NOT_RUN
+AIM-ANN-006,Batch range,AIM-ANN-TC-006,Apply inclusive range; reject invalid range,"test_labels_and_recovery, test_range + manual confirmation",NOT_RUN
+AIM-ANN-007,Visual duplicate detection,AIM-ANN-TC-007,Compare adjacent same-recording hash distances; review manually,test_quality + manual,NOT_RUN
+AIM-ANN-008,Image quality assessment,AIM-ANN-TC-008,Display sharpness; manually flag poor image,test_quality + manual,NOT_RUN
+AIM-ANN-009,Automatic saving,AIM-ANN-TC-009,Change label and navigate without save button,test_gui,NOT_RUN
+AIM-ANN-010,Session recovery,AIM-ANN-TC-010,Close/reopen and restore cursor and labels,test_labels_and_recovery,NOT_RUN
+AIM-ANN-011,Multiple ships/datasets,AIM-ANN-TC-011,Open another compatible manifest; separate DB identity,test_export_and_protection + manual second dataset,NOT_RUN
+AIM-ANN-012,Training export,AIM-ANN-TC-012,Export only kept labeled rows; refuse overwrite,test_export_and_protection,NOT_RUN
+AIM-ANN-013,Original protection,AIM-ANN-TC-013,Verify source bytes unchanged; reject outside image paths,"test_export_and_protection, test_path_escape",NOT_RUN
+AIM-ANN-014,Offline free-only,AIM-ANN-TC-014,Launch disconnected with existing dependencies,Manual Windows offline test,NOT_RUN
+AIM-ANN-015,Automated tests and CI,AIM-ANN-TC-015,Run annotator and collector tests on push,CI pending,NOT_RUN

@@ -1,0 +1,11 @@
+# AIMate Dataset Annotator 001
+From the activated repository venv, run:
+
+```powershell
+python -m tkinter
+python .\scripts\aimate_annotator.py --workspace "G:\AIMate-Workspace"
+```
+Close the Tk test window before launching. Select a dataset from the dropdown or Open dataset. The existing Perseus manifest is supported unchanged. Use Previous/Next, Alt+Left/Right or the slider. Check all applicable labels, then set quality to keep/reject/duplicate/blurry. Changes commit immediately. For a range, enter inclusive one-based manifest positions and confirm replacement of all labels and quality in that range. Do not label across activity boundaries. Assess current frame displays Laplacian sharpness and adjacent same-recording difference-hash distance (0–64); these are advisory, not automatic rejection or exhaustive duplicate detection. Export reviewed writes a new CSV of kept, labeled rows only; paths are relative to the original dataset. Choose a location outside the source dataset and repository. No split or training is performed. Collect independent sessions for evaluation. Close and reopen to resume. Back up the Annotations directory while the app is closed. Use one app instance per dataset.
+
+## Architecture
+Tkinter/ttk presentation, Pillow aspect-preserving preview, OpenCV advisory image metrics, SQLite transactional annotation and cursor persistence. Source manifest and metadata bytes identify the annotation database under workspace/Annotations. Changed manifests create a separate database; image bytes are not part of identity. Source paths are resolved and checked for containment, missing files and duplicates. No source writes, no network calls, no game interaction. Exports refuse overwrite. Dataset discovery expects frames.csv and metadata.json; other ships must use the same manifest schema. Labels are generic plus initial upper/lower station labels; no ship-specific taxonomy editor yet. Preview decodes on demand, no whole-dataset image cache. Quality checks are synchronous and compare only adjacent frames. No global scan, automatic threshold or crash-recovery test beyond SQLite persistence and reopening. No logo bundled. Dependencies are existing Python, Tk, Pillow, OpenCV and pytest; no paid services. CI uses free hosted allowance subject to account limits; do not enable paid overages.

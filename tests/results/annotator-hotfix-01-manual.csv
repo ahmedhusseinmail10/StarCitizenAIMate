@@ -1,0 +1,11 @@
+﻿test_id,description,status
+AIM-ANN-MAN-001,Previous button fully visible,PASS
+AIM-ANN-MAN-002,Next button fully visible,PASS
+AIM-ANN-MAN-003,Navigation slider fully visible,PASS
+AIM-ANN-MAN-004,Annotation panel fully visible,PASS
+AIM-ANN-MAN-005,Image aspect ratio preserved,PASS
+AIM-ANN-MAN-006,No horizontal or vertical clipping,PASS
+AIM-ANN-MAN-007,Previous and Next buttons functional,PASS
+AIM-ANN-MAN-008,Restored window layout correct,PASS
+AIM-ANN-MAN-009,Maximize again without clipping,PASS
+AIM-ANN-MAN-010,Keyboard navigation functional,PASS
