@@ -1,0 +1,8 @@
+﻿"Test","Result","ExitCode","Seconds"
+"test_gui","PASS","0","0.66"
+"test_large_preview_layout[size0]","PASS","0","0.75"
+"test_large_preview_layout[size1]","PASS","0","0.98"
+"test_large_preview_layout[size2]","PASS","0","1.04"
+"test_large_preview_layout[size3]","PASS","0","1.06"
+"test_large_preview_layout[size4]","PASS","0","1.03"
+"test_large_preview_layout[size5]","PASS","0","1.03"

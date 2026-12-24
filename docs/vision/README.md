@@ -1,0 +1,6 @@
+# Vision Tester 001 — development preview
+Run from repository root in existing venv:
+`python .\scripts\aimate_vision_tester.py --model "G:\AIMate-Workspace\Models\Perseus-Boarding-v0.1\model.onnx"`
+Open a recorded video. Play samples source frames at the selected rate; this is not full-motion playback. Pause stops scheduling; Stop releases decoder and session references. Previous/Next seek one source frame. Slider seeks on mouse release. Export creates a new CSV only. Scores are sigmoid outputs, not calibrated confidence. Model selection requires the same eight-label order and preprocessing as the baseline; shape checks cannot verify semantics. Logs are held in memory until another video is opened. Text scaling is session-local. GUI work runs synchronously; seeking can stall UI. No live capture or game inputs. Source video and model are read only.
+
+Acceptance: six preprocessing/output tests passed in container. ONNX Runtime unavailable there; real model, video, GUI, Windows DPI, resource release and CI execution remain unverified. Manually check open, play/pause/stop, seek, threshold, thread/FPS changes, scale 100/175/250, export refusal on existing file, source hashes and resource measurements before acceptance. All AIM-VT-001..020 remain pending full acceptance.

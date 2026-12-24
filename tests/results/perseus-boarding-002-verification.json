@@ -1,0 +1,50 @@
+﻿{
+    "dataset_id":  "AIM-DS-PERSEUS-002",
+    "dataset":  "Perseus-Boarding-002",
+    "ship":  "RSI Perseus",
+    "purpose":  "PoC 001 - Boarding recognition",
+    "verification_date":  "2026-12-23",
+    "channel":  "LIVE",
+    "build":  "13468618",
+    "product_version":  "5.0.205.33738",
+    "resolution":  "3840x2160",
+    "sampling_fps":  2,
+    "source_recordings":  4,
+    "source_frames":  14745,
+    "archive_hash_checks_passed":  4,
+    "extracted_images":  494,
+    "training_images":  269,
+    "validation_images":  225,
+    "dataset_size_gib_rounded":  0.554,
+    "verification_passed":  18,
+    "verification_failed":  0,
+    "status":  "verified_unlabeled",
+    "recordings":  [
+                       {
+                           "images":  165,
+                           "split":  "train",
+                           "id":  "rec01_alternative"
+                       },
+                       {
+                           "images":  104,
+                           "split":  "train",
+                           "id":  "rec02_elevator"
+                       },
+                       {
+                           "images":  92,
+                           "split":  "validation",
+                           "id":  "rec03_elevator"
+                       },
+                       {
+                           "images":  133,
+                           "split":  "validation",
+                           "id":  "rec04_alternative"
+                       }
+                   ],
+    "fingerprints":  {
+                         "image_collection":  "48ad8b278e7849e4a0da002db055d2cf46740308266f205b89987181245cd504",
+                         "splits":  "3cce6f17169f4cd7ed2b1bc67c6f1c80c9398e21fe3f021848c80b6c5df725f9",
+                         "manifest":  "6093d3dfc281472bd630910fa6aa671d15765d57dea55def831598ec29488883",
+                         "metadata":  "16c7bb36caf049cd4cf8e26fa82aef0fbed90750873fe2f429c5be1299e65ffb"
+                     }
+}

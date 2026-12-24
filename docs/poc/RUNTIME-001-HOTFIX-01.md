@@ -1,0 +1,2 @@
+# Runtime 001 Hotfix 01
+Approved UI requirements 001–012. Default 175%, selectable 100–250% in 25% increments, saved in LOCALAPPDATA/StarCitizenAIMate/runtime-ui.json. Dark silver/cyan theme, red stop, scrollable tabs, improved disabled contrast. No new dependencies. Simulation logic unchanged. Windows DPI and physical readability require manual acceptance; Linux virtual-display tests do not establish Windows layout compatibility. At high scaling and narrow widths some controls may still need layout refinement. Additional category navigation is deferred.

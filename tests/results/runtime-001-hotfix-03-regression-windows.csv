@@ -1,0 +1,9 @@
+﻿Suite,Run,Total,Passed,Failed,Skipped,Seconds,TimingBasis,Result,Notes
+Runtime,1,68,68,0,0,4.46,Pytest,PASS,Dedicated runtime regression
+FullRegression,1,120,119,1,0,27.53,Pytest,PARTIAL,BUG014 Tcl initialization failure at test_ui[1920x1080]
+Isolated,1,1,1,0,0,0.82,Process,PASS,BUG014 verification
+Isolated,2,1,1,0,0,0.85,Process,PASS,BUG014 verification
+Isolated,3,1,1,0,0,0.82,Process,PASS,BUG014 verification
+Isolated,4,1,1,0,0,0.80,Process,PASS,BUG014 verification
+Isolated,5,1,1,0,0,0.84,Process,PASS,BUG014 verification
+Isolated,6,1,1,0,0,0.83,Process,PASS,BUG014 verification

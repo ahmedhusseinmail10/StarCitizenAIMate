@@ -1,0 +1,3 @@
+Linux Xvfb: python -m pytest tests -q
+64 passed in 3.94s
+Native Windows manual acceptance pending.

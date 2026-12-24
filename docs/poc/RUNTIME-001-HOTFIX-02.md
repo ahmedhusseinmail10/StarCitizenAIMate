@@ -1,0 +1,2 @@
+# Runtime 001 Hotfix 02
+Corrects BUG-007–013: font-relative combobox arrow and width, scalable image-based checkbutton indicators, scrollbar dimensions, canvas-width label wrapping, consistent full-width runtime buttons and padding. Existing preference path and 175% default retained. No changes to Runtime or command registry. No new dependencies. Nine geometry cases cover simulated 96/144/240 DPI and 150/175/250% scaling. Native Windows DPI appearance and manual interaction remain to be verified. Simulation only.
