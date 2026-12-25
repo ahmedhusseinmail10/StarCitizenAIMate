@@ -1,0 +1,6 @@
+{
+  "elapsed_seconds": 3.0952357999049127,
+  "peak_cuda_allocated_bytes": 609498112,
+  "peak_cuda_reserved_bytes": 939524096,
+  "peak_sampled_process_rss_bytes": 1623760896
+}

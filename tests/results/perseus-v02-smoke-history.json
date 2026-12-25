@@ -1,0 +1,107 @@
+[
+  {
+    "epoch": 1,
+    "train_loss": 1.0913407802581787,
+    "macro_f1": 0.050116293132305145,
+    "exact_match": 0.0,
+    "label_accuracy": 0.34375,
+    "per_label": {
+      "corridor": {
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 0
+      },
+      "door": {
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 0
+      },
+      "elevator": {
+        "f1": 0.2702702581882477,
+        "precision": 0.15625,
+        "recall": 1.0,
+        "support": 5
+      },
+      "elevator_call_panel": {
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 5
+      },
+      "elevator_closed": {
+        "f1": 0.29629629850387573,
+        "precision": 0.1818181872367859,
+        "recall": 0.800000011920929,
+        "support": 5
+      },
+      "elevator_control_panel": {
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 0
+      },
+      "elevator_exit": {
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 0
+      },
+      "elevator_lowered": {
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 0
+      },
+      "elevator_partially_open": {
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 0
+      },
+      "hangar": {
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 32
+      },
+      "inside_elevator": {
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 0
+      },
+      "interaction_prompt": {
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 4
+      },
+      "interior": {
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 0
+      },
+      "ladder": {
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 0
+      },
+      "ship_entrance": {
+        "f1": 0.23529411852359772,
+        "precision": 0.13793103396892548,
+        "recall": 0.800000011920929,
+        "support": 5
+      },
+      "ship_exterior": {
+        "f1": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "support": 32
+      }
+    }
+  }
+]
