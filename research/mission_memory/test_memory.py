@@ -173,6 +173,44 @@ class Tests(unittest.TestCase):
             self.assertEqual(snapshot[name], "unknown")
         self.assertNotIn("action", snapshot)
 
+    def test_reset_rejects_earlier_time_at_higher_index(self):
+        self.m.record(row(1, source_ms=100, available_ms=100))
+        self.m.reset()
+        before = self.m.snapshot()
+        with self.assertRaises(ValueError):
+            self.m.record(row(2, epoch=2, source_ms=0, available_ms=100))
+        self.assertEqual(self.m.snapshot(), before)
+        self.m.record(row(2, epoch=2, source_ms=101, available_ms=101))
+
+    def test_still_has_one_distinct_index_in_all_epochs(self):
+        failure = row(8, mode="still", state="failure", reason="file",
+                      pixels_verified=False, classifier_attempted=False)
+        del failure["size"]
+        self.m.record(failure)
+        self.m.reset()
+        before = self.m.snapshot()
+        with self.assertRaises(ValueError):
+            self.m.record(row(9, mode="still", epoch=2))
+        self.assertEqual(self.m.snapshot(), before)
+        self.m.record(row(8, mode="still", epoch=2))
+
+    def test_insert_between_sparse_indices_with_both_clock_bounds(self):
+        # First see the right neighbor. Separate epochs may arrive in any order.
+        self.m.record(row(10, source_ms=200, available_ms=400))
+        self.m.reset()
+        self.m.record(row(2, epoch=2, source_ms=100, available_ms=300))
+        self.m.reset()
+        before = self.m.snapshot()
+        for source, available in [(100, 350), (200, 350), (99, 350), (201, 350),
+                                  (150, 299), (150, 401)]:
+            with self.subTest(source=source, available=available):
+                with self.assertRaises(ValueError):
+                    self.m.record(row(6, epoch=3, source_ms=source, available_ms=available))
+                self.assertEqual(self.m.snapshot(), before)
+        self.m.record(row(6, epoch=3, source_ms=101, available_ms=300))
+        self.m.record(row(8, epoch=3, source_ms=199, available_ms=400, gap=True, segment=1))
+        self.assertEqual(self.m.snapshot()["events"][:len(before["events"])], before["events"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

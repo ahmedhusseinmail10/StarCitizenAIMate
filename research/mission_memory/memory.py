@@ -102,6 +102,17 @@ class Memory:
             require(size is None or prior_size is None or size == prior_size, "conflicting verified size")
             if size is None:
                 size = prior_size
+        else:
+            require(r["mode"] != "still" or not self._citations, "second index for still manifest")
+            # Only compare indices actually supplied. No intermediate frames are assumed.
+            for index, (known, _) in self._citations.items():
+                source_ms, available_ms = known[2:]
+                if index < r["index"]:
+                    require(source_ms < r["source_ms"] and available_ms <= r["available_ms"],
+                            "clock precedes lower manifest index")
+                else:
+                    require(r["source_ms"] < source_ms and r["available_ms"] <= available_ms,
+                            "clock exceeds upper manifest index")
         self._citations[r["index"]] = citation, size
         self._binding, self._last = binding, r
         return self._append("observation", record=r)
