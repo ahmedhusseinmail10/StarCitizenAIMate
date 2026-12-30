@@ -60,13 +60,19 @@ def digest(value):
 
 
 @contextmanager
-def local_stream(raw):
+def local_parent(raw):
     path = canonical(raw)
     require(ctypes.windll.kernel32.GetDriveTypeW(str(path.anchor)) == 3, "fixed local drive required")
     with ExitStack() as stack:
         for directory in reversed(path.parents):
             stack.enter_context(pinned_handle(directory, True))
-        yield stack.enter_context(pinned_handle(path, False))
+        yield path
+
+
+@contextmanager
+def local_stream(raw):
+    with local_parent(raw) as path, pinned_handle(path, False) as stream:
+        yield stream
 
 
 def bounded(stream, limit):
@@ -135,7 +141,10 @@ def load_manifest(path, pin):
     with local_stream(path) as stream:
         data = bounded(stream, 1 << 20)
     require(sha(data) == pin, "manifest pin mismatch")
-    m = parse(data)
+    return validate_manifest(parse(data))
+
+
+def validate_manifest(m):
     require(type(m) is dict and set(m) == {"schema", "lane", "mode", "session", "source_sha256",
                                            "frames"}, "manifest fields")
     require(m["schema"] == "ocr-files-v1" and m["lane"] in ("generated", "development")

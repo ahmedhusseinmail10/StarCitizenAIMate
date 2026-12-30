@@ -4,6 +4,23 @@ This Windows CLI runs the desktop `WindowsPromptOCR.classify` on individual RGB 
 
 ## Inputs and trust
 
+### Preparing pre-extracted frames
+
+On Windows, in a private local working directory, supply the source by canonical absolute path and choose a new JSON filename beside the PNGs. Pass a UTF-8 JSON plan on stdin. This example uses synthetic clock values. For a recording, supply documented times in the adapter's millisecond clock convention. If either time is unavailable, defer preparation.
+
+```json
+{"lane":"generated","mode":"still","session":"example","frames":[{"file":"panel.png","index":19,"source_ms":41,"available_ms":78}]}
+```
+
+```powershell
+$planJson | & $python -I -B research/mission_file_replay/prepare.py --source $source --output $newManifest
+if ($LASTEXITCODE -ne 0) { throw "Preparation failed" }
+```
+
+The command prints the published manifest's SHA-256. Use it as the expected manifest digest on replay and retain its provenance separately. Optional `source_sha256` on the plan and `png_sha256` on each frame check independently supplied prior digests. Without prior pins a changed, otherwise valid input produces its current hash. The preparer hashes the entire nonempty source as opaque bytes and each named PNG as encoded bytes and decoded RGB. It copies the index, source/availability times, lane and session from the plan. It performs no extraction, infers no clocks, and cannot establish video membership, split permission, labels, identity or outcome. Replay rechecks the PNGs but does not reopen the source.
+
+Input handles remain pinned through publication. The sole output is published using a flushed same-directory staging file and Windows no-overwrite rename. Use a private directory without untrusted writers. Normal validation/write failures leave the final output absent or preserve an existing destination; an abrupt process or host loss may leave a staging file. Large plans can fail on local handle limits. No recursive cleanup is used by the preparer. Run `python -I -B research/mission_file_replay/test_prepare.py --reader $reader` for generated-only tests.
+
 Supply an absolute canonical local manifest path, its expected SHA-256 from a trusted inventory, and the canonical path to the inspected desktop reader. Use an existing Python environment with Pillow, NumPy and Windows English OCR. Use opaque session aliases. Keep the manifest and its approved PNGs together. No wildcard discovery occurs.
 
 ```powershell
