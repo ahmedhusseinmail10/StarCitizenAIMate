@@ -48,12 +48,14 @@ def publish(path, data):
         raise
 
 
-def prepare(plan, source, output):
+def prepare(plan, source, output, *, verify_existing=False):
     manifest = plan_manifest(plan)
     with ExitStack() as stack:
         path = stack.enter_context(adapter.local_parent(output))
         source_path = canonical(source)
         require(path.suffix.lower() == ".json" and path != source_path, "distinct JSON output required")
+        if not verify_existing and os.path.lexists(path):
+            raise FileExistsError("destination already exists")
         require(all(path.parent / row["file"] != source_path for row in manifest["frames"]),
                 "source and frames must be distinct")
         source_stream = stack.enter_context(adapter.local_stream(source))
@@ -77,7 +79,11 @@ def prepare(plan, source, output):
         encoded = json.dumps(manifest, separators=(",", ":"), allow_nan=False).encode()
         require(len(encoded) <= 1 << 20, "manifest too large")
         pin = sha(encoded)
-        publish(path, encoded)
+        if verify_existing:
+            with pinned_handle(path, False) as stream:
+                require(adapter.bounded(stream, 1 << 20) == encoded, "existing manifest differs")
+        else:
+            publish(path, encoded)
         return pin
 
 
@@ -85,9 +91,18 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", required=True)
     parser.add_argument("--output", required=True)
+    parser.add_argument("--verify-existing", action="store_true",
+                        help="compare an existing manifest byte for byte without writing")
     args = parser.parse_args()
     try:
         plan = parse(adapter.bounded(sys.stdin.buffer, 1 << 20))
-        print(prepare(plan, args.source, args.output))
+        pin = prepare(plan, args.source, args.output, verify_existing=args.verify_existing)
     except (OSError, ValueError, SyntaxError, RecursionError, Image.DecompressionBombError):
-        sys.exit("Manifest preparation failed")
+        sys.exit("Manifest verification failed" if args.verify_existing else "Manifest preparation failed")
+    receipt = (pin + "\n").encode("ascii")
+    try:
+        if os.write(sys.stdout.fileno(), receipt) != len(receipt):
+            raise OSError("short receipt")
+    except (OSError, ValueError, AttributeError):
+        print("Manifest operation completed; digest delivery failed", file=sys.stderr)
+        sys.exit(3)

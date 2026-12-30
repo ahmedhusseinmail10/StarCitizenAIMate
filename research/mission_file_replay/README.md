@@ -14,12 +14,25 @@ On Windows, in a private local working directory, supply the source by canonical
 
 ```powershell
 $planJson | & $python -I -B research/mission_file_replay/prepare.py --source $source --output $newManifest
-if ($LASTEXITCODE -ne 0) { throw "Preparation failed" }
+if ($LASTEXITCODE -ne 0) { throw "Check destination and receipt before retrying" }
 ```
 
 The command prints the published manifest's SHA-256. Use it as the expected manifest digest on replay and retain its provenance separately. Optional `source_sha256` on the plan and `png_sha256` on each frame check independently supplied prior digests. Without prior pins a changed, otherwise valid input produces its current hash. The preparer hashes the entire nonempty source as opaque bytes and each named PNG as encoded bytes and decoded RGB. It copies the index, source/availability times, lane and session from the plan. It performs no extraction, infers no clocks, and cannot establish video membership, split permission, labels, identity or outcome. Replay rechecks the PNGs but does not reopen the source.
 
 Input handles remain pinned through publication. The sole output is published using a flushed same-directory staging file and Windows no-overwrite rename. Use a private directory without untrusted writers. Normal validation/write failures leave the final output absent or preserve an existing destination; an abrupt process or host loss may leave a staging file. Large plans can fail on local handle limits. No recursive cleanup is used by the preparer. Run `python -I -B research/mission_file_replay/test_prepare.py --reader $reader` for generated-only tests.
+
+### Recovering a missing digest
+
+Publication and digest delivery are separate. A closed stdout previously produced exit 120 after a complete manifest was published. The CLI now reports exit 3 if it detects digest delivery failure after successful publication or verification. Interruption, a missing receipt or a nonzero exit alone leaves the destination's status unresolved.
+
+1. Preserve the destination, exact original plan, inputs and any independently retained pins. If the destination exists, run the following with a working stdout. Verification rechecks supplied pins and compares the existing bytes with the exact serialization produced from the supplied plan and current inputs. It never creates, repairs or replaces the destination.
+
+   ```powershell
+   $planJson | & $python -I -B research/mission_file_replay/prepare.py --source $source --output $newManifest --verify-existing
+   ```
+
+2. Use the returned digest only after exit 0 and receipt of the full SHA-256. Compare it with an independently retained manifest pin if available. Without independently preserved prior pins, a match establishes present consistency only. It cannot identify the original publisher or historical inputs, connect a PNG to a recording, or establish measured timing.
+3. On mismatch, malformed output, unreadable inputs or uncertain destination status, preserve everything and resolve the discrepancy. Only after confirming that the intended destination is absent, rerun ordinary preparation with the original plan and available pins. A concurrent winner remains protected by the no-overwrite rename. Recovery requires no deletion.
 
 Supply an absolute canonical local manifest path, its expected SHA-256 from a trusted inventory, and the canonical path to the inspected desktop reader. Use an existing Python environment with Pillow, NumPy and Windows English OCR. Use opaque session aliases. Keep the manifest and its approved PNGs together. No wildcard discovery occurs.
 
@@ -37,7 +50,7 @@ Required manifest structure (replace the digest placeholders before use):
    "png_sha256":"<encoded PNG digest>","rgb_sha256":"<native row-major RGB bytes digest>"}]}
 ```
 
-An independent still has exactly one row. For a still with no timing record, use zero as its local origin and availability, and start a new manifest for each still. Sequence mode requires strictly increasing source indices and millisecond timestamps, nondecreasing supplied availability and availability at or after source time. An index skip or source-clock gap above 1200 ms opens a new segment. Availability lag of 500 ms or more yields unknown without OCR. These are replay conventions. Acquisition, continuity, pixel extraction, true event onset and clock synchronization require separate evidence.
+An independent still has exactly one row. Only for a standalone untimed still may both clocks be zero by convention, with a separate manifest for each still. Those zeros express a local replay origin and provide no timing measurement. A still extracted from a recording with unknown source or availability time must be deferred, even in one-row mode. Sequence mode requires strictly increasing source indices and millisecond timestamps, nondecreasing supplied availability and availability at or after source time. An index skip or source-clock gap above 1200 ms opens a new segment. Availability lag of 500 ms or more yields unknown without OCR. These are replay conventions. Acquisition, continuity, pixel extraction, true event onset and clock synchronization require separate evidence.
 
 The adapter checks the manifest digest before parsing, rejects extra fields and duplicate names/keys, accepts only generated or development manifests, and checks both digests against the same bytes it decodes. The source digest and lane are **declarations**. Manifest integrity cannot establish the source relationship, development authorization or independent labels. An operator must establish membership and permission externally before supplying a development manifest. Full client (3840 × 2160) and cropped viewport (980 × 525) PNGs must already contain the intended layout. Geometry alone cannot verify crop origin. Single-image RGB PNG only. Inputs are bounded to 2048 rows, 1 MiB of JSON and 40 MiB per PNG.
 
