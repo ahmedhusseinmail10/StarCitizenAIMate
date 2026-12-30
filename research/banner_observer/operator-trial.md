@@ -11,6 +11,8 @@
 
 ## One-shot console
 
+The geometry prerequisite is a **physical 3840 × 2160 client**. A default-context logical size alone cannot establish it. The observer checks physical client dimensions on each qualifying snapshot. If the API or thread context cannot be verified, defer the trial; no display or application setting change is required by this protocol.
+
 From the isolated research worktree, in a dedicated interactive PowerShell console, set `$python` to the **existing desktop checkout's** `.venv\Scripts\python.exe`. Run only after the prerequisites above:
 
 ```powershell

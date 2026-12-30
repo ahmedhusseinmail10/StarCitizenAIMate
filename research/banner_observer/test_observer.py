@@ -335,7 +335,7 @@ class Trials(unittest.TestCase):
             s.start()
         self.assertEqual(s.rows, [])
 
-    def test_native_qualification_with_generated_query_results(self):
+    def qualified_window(self):
         # Exercise the native policy without loading user32 or reading the desktop.
         f = windows.Foreground.__new__(windows.Foreground)
         f.pump = lambda: None
@@ -352,15 +352,44 @@ class Trials(unittest.TestCase):
         def gui(tid, ptr):
             ptr._obj.active = ptr._obj.focus = 42
             return True
+        f.thread, f.gui = thread, gui
+        return f
+
+    def dpi_double(self, f, logical=(1536, 864), physical=(3840, 2160)):
+        state = SimpleNamespace(context=71, reads=[])
+        def switch(value):
+            previous = state.context
+            state.context = value
+            return previous
         def rect(hwnd, ptr):
-            ptr._obj.right, ptr._obj.bottom = 3840, 2160
+            state.reads.append(state.context)
+            ptr._obj.right, ptr._obj.bottom = physical if state.context == -4 else logical
             return True
-        f.thread, f.gui, f.rect = thread, gui, rect
+        f.set_dpi = switch
+        f.get_dpi = lambda: state.context
+        f.same_dpi = lambda a, b: a == b
+        f.rect = rect
+        return state
+
+    def test_physical_client_selection_at_virtualized_scale(self):
+        f = self.qualified_window()
+        proc = SimpleNamespace(exe=lambda: "StarCitizen.exe", create_time=lambda: 100.0)
+        with patch.object(windows.psutil, "Process", return_value=proc):
+            for logical, physical, qualifies in [((1536, 864), (3840, 2160), True),
+                                                 ((3840, 2160), (9600, 5400), False)]:
+                with self.subTest(logical=logical, physical=physical):
+                    state = self.dpi_double(f, logical, physical)
+                    self.assertEqual(f.snapshot() is not None, qualifies)
+                    self.assertEqual((state.reads, state.context), ([-4], 71))
+
+    def test_native_qualification_with_generated_query_results(self):
+        f = self.qualified_window()
+        self.dpi_double(f)
         process = SimpleNamespace(exe=lambda: "StarCitizen.exe", create_time=lambda: 100.0)
         with patch.object(windows.psutil, "Process", return_value=process):
             self.assertEqual(f.snapshot(), (42, 48, 50, 100.0, 7))
             for name, fake in [("visible", lambda _: False), ("iconic", lambda _: True),
-                               ("gui", lambda *args: True), ("rect", lambda *args: False),
+                               ("gui", lambda *args: True),
                                ("kind", lambda *args: None), ("title", lambda *args: None)]:
                 with self.subTest(name=name), patch.object(f, name, fake):
                     self.assertIsNone(f.snapshot())
@@ -368,6 +397,67 @@ class Trials(unittest.TestCase):
                 self.assertIsNone(f.snapshot())
             with patch.object(f, "pump", side_effect=lambda: f.changed()):
                 self.assertIsNone(f.snapshot())
+
+    def test_dpi_or_geometry_failure_yields_no_size(self):
+        f = self.qualified_window()
+        for fault in ("enter", "verify_entry", "rect_failed", "empty", "bad_origin", "interrupt",
+                      "restore", "verify_restored", "unexpected_displaced"):
+            with self.subTest(fault=fault):
+                state = self.dpi_double(f)
+                transitions = []
+                switch, get, rect = f.set_dpi, f.get_dpi, f.rect
+                def change(value):
+                    transitions.append(value)
+                    if fault == "enter" or (fault == "restore" and value == 71):
+                        return None
+                    old = switch(value)
+                    return 99 if fault == "unexpected_displaced" and value == 71 else old
+                def read_context():
+                    if (fault == "verify_entry" and state.context == -4
+                            or fault == "verify_restored" and state.context == 71):
+                        return None
+                    return get()
+                def read_rect(hwnd, ptr):
+                    rect(hwnd, ptr)
+                    if fault == "interrupt":
+                        raise InterruptedError("generated interruption")
+                    if fault == "bad_origin":
+                        ptr._obj.left = 10
+                    if fault == "empty":
+                        ptr._obj.bottom = 0
+                    return fault != "rect_failed"
+                f.set_dpi, f.get_dpi, f.rect = change, read_context, read_rect
+                with self.assertRaises(OSError):
+                    f.snapshot()
+                self.assertEqual(transitions, [-4] if fault == "enter" else [-4, 71])
+                self.assertEqual(state.context, -4 if fault == "restore" else 71)
+                self.assertEqual(state.reads, [] if fault in ("enter", "verify_entry") else [-4])
+
+    def test_stop_and_focus_loss_around_physical_measurement(self):
+        f = self.qualified_window()
+        state = self.dpi_double(f)
+        with patch.object(f, "key", return_value=0x8000), self.assertRaises(InterruptedError):
+            f.snapshot()
+        self.assertEqual((state.reads, state.context), ([], 71))
+        rect = f.rect
+        def lose_focus(hwnd, ptr):
+            f.changed()
+            return rect(hwnd, ptr)
+        proc = SimpleNamespace(exe=lambda: "StarCitizen.exe", create_time=lambda: 100.0)
+        with patch.object(f, "rect", lose_focus), patch.object(windows.psutil, "Process", return_value=proc):
+            self.assertIsNone(f.snapshot())
+        self.assertEqual((state.reads, state.context), ([-4], 71))
+
+    def test_unavailable_physical_context_retires_before_worker_launch(self):
+        f = self.qualified_window()
+        self.dpi_double(f)
+        with patch.object(controller, "Foreground", return_value=f), patch.object(f, "set_dpi", return_value=None), \
+                patch.object(f, "close"), patch.object(controller, "_start_worker") as launch:
+            session = controller.Observer(READER, 1, selection_s=1)
+            session.start()
+            self.assertTrue(session.wait(2))
+            self.assertEqual((session.status, session.rows), ("worker_or_boundary_failure", []))
+            launch.assert_not_called()
 
     def test_static_native_and_import_boundary(self):
         texts = [(HERE / n).read_text() for n in ("windows.py", "controller.py", "worker.py")]
@@ -380,6 +470,7 @@ class Trials(unittest.TestCase):
                   and isinstance(node.args[1], ast.Constant)}
         self.assertEqual(native, set("GetForegroundWindow GetWindowTextW GetClassNameW GetWindowThreadProcessId "
             "GetGUIThreadInfo IsWindowVisible IsIconic GetClientRect GetAsyncKeyState PeekMessageW SetWinEventHook "
+            "SetThreadDpiAwarenessContext GetThreadDpiAwarenessContext AreDpiAwarenessContextsEqual "
             "UnhookWinEvent AssignProcessToJobObject TerminateJobObject QueryInformationJobObject CloseHandle "
             "CreateJobObjectW SetInformationJobObject OpenJobObjectW IsProcessInJob".split()))
         self.assertFalse(any(n.startswith(("runtime_game_actions", "runtime_settings", "aimate_boarding_runtime"))

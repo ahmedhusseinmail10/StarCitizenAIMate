@@ -7,6 +7,8 @@ from uuid import uuid4
 
 import psutil
 
+PER_MONITOR_AWARE_V2 = -4
+
 
 def bind(dll, name, result, *args):
     fn = getattr(dll, name)
@@ -32,6 +34,9 @@ class Foreground:
         self.visible = bind(user, "IsWindowVisible", W.BOOL, W.HWND)
         self.iconic = bind(user, "IsIconic", W.BOOL, W.HWND)
         self.rect = bind(user, "GetClientRect", W.BOOL, W.HWND, C.POINTER(W.RECT))
+        self.set_dpi = bind(user, "SetThreadDpiAwarenessContext", W.HANDLE, W.HANDLE)
+        self.get_dpi = bind(user, "GetThreadDpiAwarenessContext", W.HANDLE)
+        self.same_dpi = bind(user, "AreDpiAwarenessContextsEqual", W.BOOL, W.HANDLE, W.HANDLE)
         self.key = bind(user, "GetAsyncKeyState", C.c_short, C.c_int)
         self.peek = bind(user, "PeekMessageW", W.BOOL, C.POINTER(W.MSG), W.HWND, W.UINT, W.UINT, W.UINT)
         callback = C.WINFUNCTYPE(None, W.HANDLE, W.DWORD, W.HWND, W.LONG, W.LONG, W.DWORD, W.DWORD)
@@ -62,6 +67,24 @@ class Foreground:
                 raise InterruptedError("quit")
         raise OSError("foreground queue busy")
 
+    def physical_client_size(self, hwnd):
+        rect = W.RECT()
+        previous = self.set_dpi(PER_MONITOR_AWARE_V2)
+        if not previous:
+            raise OSError("physical client coordinate context unavailable")
+        try:
+            if not self.same_dpi(self.get_dpi(), PER_MONITOR_AWARE_V2):
+                raise OSError("physical client coordinate context unverified")
+            if (not self.rect(hwnd, C.byref(rect)) or rect.left != 0 or rect.top != 0
+                    or rect.right <= 0 or rect.bottom <= 0):
+                raise OSError("physical client rectangle unavailable")
+            return rect.right, rect.bottom
+        finally:
+            replaced = self.set_dpi(previous)
+            if (not replaced or not self.same_dpi(self.get_dpi(), previous)
+                    or not self.same_dpi(replaced, PER_MONITOR_AWARE_V2)):
+                raise OSError("physical client coordinate context transition unverified")
+
     def snapshot(self):
         self.pump()
         if self.key(27) & 0x8000:
@@ -74,12 +97,12 @@ class Foreground:
         self.kind(hwnd, kind, len(kind))
         if title.value.strip() != "Star Citizen" or kind.value != "CryENGINE":
             return None
-        pid, rect = W.DWORD(), W.RECT()
+        pid = W.DWORD()
         tid = self.thread(hwnd, C.byref(pid))
         gui = GUI(size=C.sizeof(GUI))
         if (not tid or not self.gui(tid, C.byref(gui)) or gui.active != hwnd or gui.focus != hwnd
                 or gui.flags & 0x1e or gui.caret or gui.capture not in (None, hwnd)
-                or not self.rect(hwnd, C.byref(rect)) or (rect.right, rect.bottom) != (3840, 2160)):
+                or self.physical_client_size(hwnd) != (3840, 2160)):
             return None
         proc = psutil.Process(pid.value)
         if PureWindowsPath(proc.exe()).name.casefold() != "starcitizen.exe":
