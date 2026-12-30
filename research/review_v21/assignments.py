@@ -8,22 +8,26 @@ SPLITS={"development":"development","protected":"prospective-held-out"}
 CLOSED = ("2030-01-01",)  # Reserved synthetic practice date.
 
 
-def external(raw,split):
+VERIFIED_SCOPE = "synthetic source and selected frame hashes; native frame dimensions"
+
+
+def external(raw, split, allowed_names):
     path=d.safe.canonical(raw)
     role=next((r for r,s in SPLITS.items() if s==split),None)
     d.need(role and INPUTS is not None and d.ROOT is not None and not path.is_relative_to(d.ROOT)
-           and path.parent == INPUTS/role and path.name in ("original.bin", "f0.png", "f1.png"),"Path outside the dedicated split input root")
+           and path.parent == INPUTS/role,"Path outside the dedicated split input root")
+    d.need(path.name in allowed_names, "Wrong generated asset role")
     return path
 
 
 def inventory_ok(req):
-    external(req["source"],req["split"])
+    external(req["source"], req["split"], ("original.bin",))
     d.need(req["date"] not in CLOSED and req["frames"],"Closed date or empty inventory")
     paths={req["source"].casefold()}
     hashes={req["source_sha256"]}
     indices=set()
     for f in req["frames"]:
-        external(f["path"],req["split"])
+        external(f["path"], req["split"], ("f0.png", "f1.png"))
         d.need(f["path"].casefold() not in paths and f["sha256"] not in hashes and f["index"] not in indices,
                "Duplicate inventory member")
         paths.add(f["path"].casefold())
@@ -45,7 +49,7 @@ def assigned(pin,actor,role,slot):
     r=packet["frozen_intake"]
     d.need(packet["version"]==d.VERSION and packet["reviewer"]==actor and packet["role"]==role and
            r["split"]==SPLITS[role] and d.hash_ok(packet["intake_receipt"]) and
-           packet["task"] in d.CATEGORIES and packet["verified"]=="clip and selected frame hashes; native dimensions"
+           packet["task"] in d.CATEGORIES and packet["verified"]==VERIFIED_SCOPE
            and d.text(packet["authorization"]),"Assignment identity, role or scope mismatch")
     inventory_ok(r)
     d.need(packet["inventory_sha256"]==hashlib.sha256(d.encode(r["frames"])).hexdigest(),"Inventory pin mismatch")

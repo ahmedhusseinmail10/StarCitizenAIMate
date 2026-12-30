@@ -21,7 +21,7 @@ def intake(ledger,actor,req):
     day=date.fromisoformat(req["date"])
     need(day.isoformat()==req["date"] and req["date"] not in a.CLOSED,"Reserved synthetic dates are closed to fresh intake")
     need(req["split"] in ("development","prospective-held-out") and text(req["build"]),"Declare split and build")
-    need(hash_ok(req["source_sha256"]) and type(req["frames"]) is list and bool(req["frames"]),"Supply clip hash and explicit frame list")
+    need(hash_ok(req["source_sha256"]) and type(req["frames"]) is list and bool(req["frames"]),"Supply synthetic source hash and explicit frame list")
     a.inventory_ok(req)
     preflight_release_size(req)
     seen=set()
@@ -37,7 +37,7 @@ def intake(ledger,actor,req):
             seen.add(val)
     refs=catalog().values()
     need(req["source_sha256"] not in {r["source_sha256"] for r in refs} and
-         not seen.intersection(r["sha256"] for r in refs),"Known frame or clip")
+         not seen.intersection(r["sha256"] for r in refs),"Known frame or synthetic source")
     hist=ledger.history()
     for w in hist:
         e=w["event"]
@@ -80,7 +80,7 @@ def packet_bytes(r,pin,actor,reviewer,task,role,authorization):
     return d.encode(dict(version=d.VERSION,custodian=actor,reviewer=reviewer,authorization=authorization,
                          role=role,task=task,intake_receipt=pin,frozen_intake=r,
                          inventory_sha256=hashlib.sha256(d.encode(r["frames"])).hexdigest(),
-                         verified="clip and selected frame hashes; native dimensions"))
+                         verified=a.VERIFIED_SCOPE))
 
 
 def preflight_release_size(r):
@@ -104,7 +104,7 @@ def verify_sources(r):
         for parent in sorted(dirs,key=lambda p:(len(p.parts),str(p))):
             stack.enter_context(d.safe.pinned_handle(parent,True))
         streams=[stack.enter_context(d.safe.pinned_handle(p,False)) for p in files]
-        need(hashlib.file_digest(streams[0],"sha256").hexdigest()==r["source_sha256"],"Clip digest mismatch")
+        need(hashlib.file_digest(streams[0],"sha256").hexdigest()==r["source_sha256"],"Synthetic source digest mismatch")
         for f,stream in zip(r["frames"],streams[1:],strict=True):
             need(hashlib.file_digest(stream,"sha256").hexdigest()==f["sha256"],"Frame digest mismatch")
             stream.seek(0)

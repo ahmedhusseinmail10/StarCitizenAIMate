@@ -79,9 +79,33 @@ class Contracts(SessionCases):
                 other[field] = row[field]
             else:
                 other["frames"][0][field] = row[field]
-            with self.assertRaisesRegex(ValueError, "Known frame or clip"):
+            with self.assertRaisesRegex(ValueError, "Known frame or synthetic source"):
                 c.intake(self.log, "keeper", other)
         self.assertEqual(self.log.history(), [])
+
+    def test_source_and_frame_role_swaps_rejected_at_intake(self):
+        valid = self.fixture()
+        first, second = valid["frames"]
+        png_source = dict(valid, source=first["path"], source_sha256=first["sha256"], frames=[second])
+        bin_frame = dict(first, path=valid["source"], sha256=valid["source_sha256"])
+        for bad in (png_source, dict(valid, frames=[bin_frame])):
+            with self.subTest(source=Path(bad["source"]).name):
+                with self.assertRaisesRegex(ValueError, "asset role"):
+                    c.intake(self.log, "keeper", bad)
+                self.assertEqual(self.log.history(), [])
+
+    def test_release_rechecks_asset_roles_in_previously_frozen_intake(self):
+        valid = self.fixture()
+        first, second = valid["frames"]
+        malformed = dict(valid, source=first["path"], source_sha256=first["sha256"], frames=[second])
+        old = self.log.append([], "intake", "keeper", dict(supplied=malformed))
+        prepared = c.prepare(self.log, old["sha256"])
+        with patch.object(c, "verify_sources") as verify:
+            with self.assertRaisesRegex(ValueError, "asset role"):
+                self.issue(prepared)
+            verify.assert_not_called()
+        self.assertEqual(self.log.history(), [old])
+        self.assertEqual(list(a.folder("development").iterdir()), [])
 
     def test_exact_bound_and_oversize_preserves_entire_history(self):
         first=self.log.append([],"seed","A",{})
@@ -261,7 +285,7 @@ class Contracts(SessionCases):
 
     def test_bytes_and_dimensions_must_verify_prior_to_publication(self):
         req=self.prepared(self.fixture())
-        for p,reason in [(req["frozen_intake"]["source"],"Clip digest"),(req["frozen_intake"]["frames"][0]["path"],"Frame digest")]:
+        for p,reason in [(req["frozen_intake"]["source"],"Synthetic source digest"),(req["frozen_intake"]["frames"][0]["path"],"Frame digest")]:
             f=Path(p)
             orig=f.read_bytes()
             f.write_bytes(orig+b"changed")
@@ -289,6 +313,31 @@ class Contracts(SessionCases):
         with self.assertRaisesRegex(ValueError,"slot"): a.assigned(pin,"A","protected",0)
         path.write_bytes(path.read_bytes()+b"\n")
         with self.assertRaisesRegex(ValueError,"pin mismatch"): a.assigned(pin,"A","protected",1)
+
+    def test_direct_window_rejects_wrong_lane_and_actor_before_decode_or_append(self):
+        row = self.flow("protected", "B04", "A")
+        # Even with an identical packet in both lanes, only its named lane is valid.
+        packet = row["assignment_sha256"] + ".json"
+        shutil.copyfile(a.folder("protected")/packet, a.folder("development")/packet)
+        owner = d.answer_ledger("A", "protected")
+        wrong_lane = d.answer_ledger("A", "development")
+        wrong_actor = d.answer_ledger("B", "protected")
+        ledgers = (owner, wrong_lane, wrong_actor)
+        for ledger, actor in zip(ledgers, ("A", "A", "B"), strict=True):
+            ledger.append([], "seed", actor, {})
+
+        def contents():
+            return {p: p.read_bytes() for ledger in ledgers for p in ledger.folder.iterdir()}
+
+        before = contents()
+        for ledger, actor in ((wrong_lane, "A"), (wrong_actor, "B"), (owner, "B")):
+            with self.subTest(lane=ledger.folder.parent.name, actor=actor):
+                with patch.object(d.Image, "open") as decode, patch.object(ledger, "append", wraps=ledger.append) as append:
+                    with self.assertRaisesRegex(ValueError, "role|identity|reviewer output"):
+                        Window(None, ledger, row, actor)
+                    decode.assert_not_called()
+                    append.assert_not_called()
+                self.assertEqual(contents(), before)
 
     def test_read_boundary_denies_cross_lane_or_substituted_paths(self):
         row=self.flow("protected","B04")

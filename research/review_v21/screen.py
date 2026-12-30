@@ -49,9 +49,9 @@ class Window:
         frame_id=row["id"]
         self.row,self.actor,self.ledger=row,actor,ledger
         role=ledger.reviewer_role(actor)
+        self.im=desk.open_selected(row,actor,role)
         hist=ledger.history()
         self.selection=ledger.append(hist,"selection",actor,dict(frame=row,authority=row.get("assignment_sha256",desk.CATALOG_PIN)))["sha256"]
-        self.im=desk.open_selected(row,actor,role)
         ledger.append(ledger.history(),"verified_for_display",actor,dict(selection=self.selection,image_sha256=row["sha256"]))
         self.root=root
         root.title(f"Evidence review  |  {frame_id}  /  {row['task']}  |  {actor}")
