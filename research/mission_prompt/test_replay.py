@@ -45,6 +45,7 @@ class MissionReplayTests(unittest.TestCase):
                          ("mission.accept", "preview_only"))
         self.assertEqual([e["acquired_ms"] for e in hit["evidence"]], [0, 200])
         for e in hit["evidence"]:
+            self.assertEqual(e["reader_origin"], "explicit-local-module")
             self.assertEqual([row[2] for row in e["ocr_rows"]],
                              ["contract shared: amber", "sender: nova", "accept", "decline"])
         self.assertEqual(trace[-1]["reason"], "expired")
@@ -85,6 +86,46 @@ class MissionReplayTests(unittest.TestCase):
                 self.assertEqual(self.frame(1, 180, rows)["state"], expected)
                 self.assertIsNone(self.frame(2, 200)["proposal"])
                 self.assertEqual(self.world.snapshot()["preview_history"], [])
+
+    def test_spaced_sender_separator_through_windows_ocr(self):
+        panel = render()
+        ImageDraw.Draw(panel).text((45, 141), "Sender : June", fill="black",
+                                   font=ImageFont.truetype("arial.ttf", 24))
+        world = Replay(reader)
+        world.arm_next_preview()
+        world.observe(self.panel, 0, 0, 0, epoch=world.epoch)
+        result = world.observe(panel, 1, 200, 200, epoch=world.epoch)
+        rows = result["evidence"][-1]["ocr_rows"]
+        self.assertIn("sender : june", [text for _, _, text in rows])
+        self.assertIsNone(result["proposal"])
+        self.assertEqual((result["state"], result["preview_history"]), ("conflict", []))
+
+    def test_reader_reuses_outer_buffer_and_mutable_rows(self):
+        buf = [list(row) for row in ROWS]
+        self.frame(0, 0, buf)
+        buf[0][2] = "overwritten"
+        buf.pop()
+        expected = [list(row) for row in ROWS]
+        self.assertEqual(self.world.snapshot()["evidence"][0]["ocr_rows"], expected)
+        buf[:] = [list(row) for row in ROWS]
+        self.assertIsNotNone(self.frame(1, 180, buf)["proposal"])
+        buf.clear()
+        for citation in self.world.snapshot()["evidence"]:
+            self.assertEqual(citation["ocr_rows"], expected)
+            self.assertEqual(citation["reader_origin"], "caller-supplied-reader")
+
+    def test_late_same_epoch_duplicate_retires_current_preview(self):
+        self.frame(0, 0)
+        preview = self.frame(1, 180)["proposal"]
+        self.assertIsNotNone(preview)
+        self.assertLess(190, preview["expires_ms"])
+        with self.assertRaisesRegex(ValueError, "invalid frame order"):
+            self.frame(0, 0, ready=190)
+        after = self.world.snapshot()
+        self.assertEqual((after["state"], after["evidence"], after["proposal"]), ("unknown", [], None))
+        self.assertEqual(after["preview_history"], [preview])
+        self.assertFalse(after["next_preview_armed"])
+        self.assertEqual((self.world.last_index, self.world.last_acquired), (1, 180))
 
     def test_different_fixture_sender_and_title_cannot_confirm_each_other(self):
         similar = [HEADER, (48, 110, "sender: novaa"), *BUTTONS]

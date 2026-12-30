@@ -23,6 +23,7 @@ def load_reader(path):
     spec = importlib.util.spec_from_file_location("aimate_local_prompt_ocr", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    module.reader_origin = "explicit-local-module"
     return module
 
 
@@ -46,7 +47,9 @@ def render(scene="mission", title="Amber", sender="Nova"):
 def interpret(rows, panel_result):
     mission = [text for _, _, text in rows if text.startswith("contract shared:")]
     party = [text for _, _, text in rows if "party invite" in text]
-    senders = [(x, y, text) for x, y, text in rows if text.startswith("sender:")]
+    # Count even incomplete sender labels for ambiguity. Only the strict fixture
+    # grammar below can supply a candidate value.
+    senders = [(x, y, text) for x, y, text in rows if re.match(r"^sender\b", text)]
     if len(mission) + len(party) > 1 or len(senders) > 1:
         return "conflict", None, "competing headers or senders"
     label, reason = panel_result(rows)
@@ -125,9 +128,11 @@ class Replay:
             before_ocr = perf_counter_ns()
             rows, _ = self.reader.read_regions(panel)
             after_ocr = perf_counter_ns()
+            rows = copy.deepcopy(rows)
             kind, key, reason = interpret(rows, self.reader.panel_result)
             cite = dict(source="generated-panel", profile=PROFILE, epoch=self.epoch, index=index,
-                        acquired_ms=acquired_ms, rgb_sha256=sha, size=SIZE, ocr_rows=rows)
+                        acquired_ms=acquired_ms, rgb_sha256=sha, size=SIZE, ocr_rows=rows,
+                        reader_origin=getattr(self.reader, "reader_origin", "caller-supplied-reader"))
             first = self.first if key and key == self.key else None
             if first and available_ms >= first["acquired_ms"] + TTL_MS:
                 first = None
