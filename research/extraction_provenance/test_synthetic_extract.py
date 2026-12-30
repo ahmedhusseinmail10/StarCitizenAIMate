@@ -3,9 +3,36 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
+
+import cv2
+import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import synthetic_extract as experiment
+
+
+class FrameIdentityTests(unittest.TestCase):
+    def check_exports(self, root, expected_blue):
+        pin = experiment.generate_clip(root)
+        manifest = experiment.extract(root, pin)
+        experiment.verify(root, pin, manifest)
+        # Read the fixed filenames, independently of the receipt's index and hashes.
+        for index, blue in expected_blue.items():
+            with self.subTest(index=index):
+                image = cv2.imread(str(root / "exports" / f"frame-{index:02d}.png"))
+                self.assertIsNotNone(image)
+                observed = float(np.median(image[32:40, 16:48, 0]))
+                self.assertAlmostEqual(observed, blue, delta=5,
+                                       msg=f"Index {index}: decoded blue {observed}, expected {blue} +/- 5")
+
+    def test_selected_frame_identities(self):
+        with TemporaryDirectory() as directory:
+            self.check_exports(Path(directory), {2: 44, 9: 128})
+
+    def test_boundary_frame_identities(self):
+        with TemporaryDirectory() as directory, patch.object(experiment, "INDICES", (0, 11)):
+            self.check_exports(Path(directory), {0: 20, 11: 152})
 
 
 class ProvenanceTests(unittest.TestCase):
