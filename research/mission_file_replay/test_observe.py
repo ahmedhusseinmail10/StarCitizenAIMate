@@ -28,7 +28,9 @@ class FileReplayTests(unittest.TestCase):
         font = ImageFont.truetype("arial.ttf", 24)
         if scene in ("mission", "both"):
             d.text((65, 235), "Contract Shared: Amber", fill="black", font=font)
-        if scene in ("party", "both"):
+        if scene == "malformed-both":
+            d.text((65, 235), "Contract Shared:Amber", fill="black", font=font)
+        if scene in ("party", "both", "malformed-both"):
             d.text((70, 277), "Party Invite Received: Accept Invitation?", fill="black", font=font)
         if scene in ("mission", "party", "both"):
             for x, text in [(288, "ACCEPT"), (520, "DECLINE")]:
@@ -174,6 +176,57 @@ class FileReplayTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "helper pin"):
             with o.classifier(str(fake)):
                 self.fail()
+
+    def test_untrusted_callback_vocabulary_and_cursor(self):
+        self.frame()
+        self.frame()
+        for bad in (("accepted", {"sender":"made-up", "action":"accept"}),
+                    ("shared_mission", {"party":"made-up"}), ("shared_mission", "clear_hud"),
+                    ("shared_mission", "matched", "extra")):
+            with self.subTest(bad=bad):
+                replay = self.replay(lambda _: bad)
+                first = replay.step()
+                self.assertEqual((first["state"], first["reason"]), ("failure", "ocr"))
+                self.assertNotIn("made-up", json.dumps(first))
+                replay.classify = lambda _: ("unknown", "bearing_missing")
+                self.assertEqual(replay.step()["index"], 1)
+
+    def test_runtime_error_consumes_one_row_and_continues(self):
+        def broken(_):
+            raise RuntimeError("private diagnostic")
+        self.frame()
+        self.frame()
+        replay = self.replay(broken)
+        failure = replay.step()
+        self.assertEqual((failure["state"], failure["reason"], failure["index"]), ("failure", "ocr", 0))
+        self.assertNotIn("private diagnostic", json.dumps(failure))
+        replay.classify = lambda _: ("unknown", "bearing_missing")
+        self.assertEqual(replay.step()["index"], 1)
+        self.assertIsNone(replay.step())
+
+    def test_classifier_retired_after_helper_unpinned(self):
+        with o.classifier(reader) as classify:
+            pass
+        with self.assertRaisesRegex(ValueError, "retired"):
+            classify(Image.new("RGB", (980, 525), "white"))
+
+    def test_unrecognized_joined_title_is_not_competing_heading(self):
+        self.frame("malformed-both")
+        with o.classifier(reader) as classify:
+            row = self.replay(classify).step()
+        self.assertEqual((row["state"], row["reason"]), ("unknown", "unexpected_header"))
+
+    def test_png_terminal_chunk_and_crc(self):
+        for change in (lambda b: b[:-12], lambda b: b + b"extra", lambda b: b[:-1]+bytes([b[-1]^1])):
+            path = self.frame()
+            data = change(path.read_bytes())
+            path.write_bytes(data)
+            self.m["frames"][-1]["png_sha256"] = o.sha(data)
+        calls = []
+        rows = list(iter(self.replay(lambda _: (calls.append(True), "wrong")).step, None))
+        self.assertEqual(calls, [])
+        self.assertEqual([(r["state"], r["reason"], r["pixels_verified"]) for r in rows],
+                         [("failure", "decode", False)] * 3)
 
 
 if __name__ == "__main__":

@@ -7,7 +7,9 @@ import json
 from pathlib import Path
 import re
 import sys
+from threading import Lock
 import types
+import zlib
 
 from PIL import Image
 
@@ -18,6 +20,35 @@ READER = "1c4bd30e804d700671a0032ca6386e4c971530490c3500979301026ab08b44d7"
 HELPER = "b8ae46fbdbf4590f0b19847c37e5a2b4d4dd212d0d1647c40b0fe9ce5f77e595"
 FRAME_FIELDS = {"file", "index", "source_ms", "available_ms", "png_sha256", "rgb_sha256"}
 LAYOUTS = {(980, 525), (3840, 2160)}
+PANEL_ERRORS = {"unexpected_header", "header_count", "accept_count", "decline_count", "button_alignment"}
+PARTY_RETRIES = ("party_retry", "party_keycap_retry", "party_title_retry")
+OCR_REASONS = {
+    "party_invitation": {"matched", *(p + "_matched" for p in PARTY_RETRIES)},
+    "shared_mission": {"matched", "retry_matched"},
+    "conflict": {"both_banner_headings"},
+    "no_prompt": {"clear_hud"},
+    "unknown": PANEL_ERRORS | {"title_edges", "button_edges", "bearing_missing",
+                               *("retry_" + r for r in PANEL_ERRORS | {"other_header"}),
+                               *(p + "_unconfirmed" for p in PARTY_RETRIES)},
+}
+
+
+def png_envelope(data):
+    require(data.startswith(b"\x89PNG\r\n\x1a\n"), "PNG signature")
+    pos = 8
+    chunks = memoryview(data)
+    while pos + 12 <= len(data):
+        size = int.from_bytes(data[pos:pos+4], "big")
+        kind = data[pos+4:pos+8]
+        end = pos + 8 + size
+        require(end + 4 <= len(data), "truncated chunk")
+        require(zlib.crc32(chunks[pos+4:end]) == int.from_bytes(data[end:end+4], "big"), "chunk CRC")
+        require((kind == b"IHDR") == (pos == 8), "header position")
+        pos = end + 4
+        if kind == b"IEND":
+            require(size == 0 and pos == len(data), "invalid terminal chunk")
+            return
+    raise ValueError("missing terminal chunk")
 
 
 def matches(pattern, value):
@@ -63,7 +94,8 @@ def classifier(reader_path):
             nonlocal competing
             rows, bearings = original(image, compass)
             if compass is not None:
-                mission = any(25 <= x <= 440 and 15 <= y <= 50 and text.startswith("contract shared:")
+                mission = any(25 <= x <= 440 and 15 <= y <= 50
+                              and re.fullmatch(r"contract shared:(?: .+)?", text)
                               for x, y, text in rows)
                 party = any(35 <= x <= 95 and 55 <= y <= 90 and
                             text == "party invite received: accept invitation?" for x, y, text in rows)
@@ -73,7 +105,7 @@ def classifier(reader_path):
         module.read_regions = read_regions
         detector = module.WindowsPromptOCR()
 
-        def classify(image):
+        def read_frame(image):
             nonlocal competing
             competing = False
             label = detector.classify(image)
@@ -83,7 +115,19 @@ def classifier(reader_path):
                 return "conflict", "both_banner_headings"
             return ("unknown" if label == "uncertain" else label), detector.last_reason
 
-        yield classify
+        lock = Lock()
+        active = True
+
+        def classify(image):
+            with lock:
+                require(active, "retired classifier")
+                return read_frame(image)
+
+        try:
+            yield classify
+        finally:
+            with lock:
+                active = False
 
 
 def load_manifest(path, pin):
@@ -159,6 +203,7 @@ class Replay:
                 data = bounded(stream, 40 << 20)
             require(sha(data) == f["png_sha256"], "encoded mismatch")
             stage = "decode"
+            png_envelope(data)
             with Image.open(BytesIO(data), formats=("PNG",)) as image:
                 require(image.size in LAYOUTS and image.mode == "RGB" and image.n_frames == 1,
                         "unsupported PNG")
@@ -169,8 +214,13 @@ class Replay:
                 else:
                     stage = "ocr"
                     report["classifier_attempted"] = True
-                    state, reason = self.classify(image)
-        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+                    result = self.classify(image)
+                    require(type(result) is tuple and len(result) == 2 and
+                            all(type(x) is str for x in result), "invalid classifier result")
+                    state, reason = result
+                    require(reason in OCR_REASONS.get(state, ()), "invalid classifier diagnostic")
+        except Exception:
+            # One attempted row, one sanitized failure. Interrupts still abort.
             state, reason = "failure", stage
         if self.stopped or self.epoch != epoch:
             return None

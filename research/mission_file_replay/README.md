@@ -33,10 +33,16 @@ The adapter reuses the review package's Windows handle checks to reject redirect
 
 The inspected reader crops the panel and compass, uses in-memory BMP stdin, and performs layout/retry and clear-HUD checks. Inspection of `installer/PromptOcr.cs` found stdin bitmap decoding and Windows OCR. The binary pin identifies the installed executable used here. Reproducible binary-to-source correspondence and the transitive Windows/Python environment are outside this check.
 
+The context-managed classifier retires before releasing the helper pin, waits for an in-flight classification to finish, and rejects subsequent calls. The general Replay API can instead receive a test callback. Its result must be an exact pair of plain strings in the classifier's state/diagnostic vocabulary. Matching this vocabulary is a format check. Only the CLI constructs and invokes the pinned classifier by design.
+
 ## Reading the observations
 
 States are shared-mission banner, party-invitation banner, no prompt, unknown, conflict or failure. Conflict requires both recognized heading texts at their respective locations in the same primary panel read. The wrapper observes that read without running a second OCR pass. Unreadable contradictions may yield unknown. Each output identifies its manifest, declared source, session, row, timestamps, verification status and classifier pins. The classifier supplies a diagnostic code. Raw OCR strings, filenames and private paths are omitted. A file, decode or OCR failure emits a stage code and the next frame starts independently.
 
 There is no provisional sender or offer identity, party membership, accepted-list observation, or cross-frame confirmation. No borrowed OCR rows or image references escape into reports. Stop prevents another step. Reset rewinds into a new epoch. The API is sequential. A retired result is discarded on return, and Stop does not interrupt a native OCR invocation already in flight. CLI interruption exits 130. Normal completion exits 0, any per-frame failure exits 1, and rejected setup exits 2.
+
+Each step consumes exactly one row before attempting file access. Ordinary per-row exceptions, including callback errors and invalid returns, produce a sanitized stage failure. The next step starts at the following row. Reset is the explicit rewind. Process-level interruptions abort and may leave the interrupted row without a report.
+
+`pixels_verified` requires an encoded-digest match, PNG signature, bounded chunk lengths, CRCs, initial unique IHDR, empty terminal IEND with no following bytes, supported Pillow layout and a decoded RGB digest match. These are envelope and pixel checks, not exhaustive PNG-spec conformance. Digests supplied together do not establish custody or extraction.
 
 Tests generate all files in disposable directories. They cover real Windows OCR on a native full frame and viewports, malformed manifests, pin failures, digest substitution, malformed/missing PNGs, stale frames, clock gaps, Stop/reset, injected OCR failure and CLI exit behavior. Recorded evaluation still needs independently scoped development evidence and independent labels. This adapter supplies no accuracy, acceptance or live-readiness result.
