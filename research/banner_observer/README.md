@@ -36,7 +36,9 @@ The worker blocks on initial stdin before helper work, is assigned to a fresh no
 
 ## Generated checks
 
-If timer or supervisor thread startup raises, `start()` propagates the exception and retires with `startup_failure`. With no supervisor started, the caller cancels the timer and joins it if started. A true `wait(0)` then confirms startup resources were released. The failed session cannot restart.
+Timer construction and thread startup run under the grant lock. A setup exception retires the session as `startup_failure`. A startup interrupt retires it as `startup_interrupted` before releasing that lock and propagates the original interruption to the caller. A supervisor that enters late checks retirement before foreground access. The console also checks for a delivered host Stop before launch and at startup admission. A signal delivered after admission uses the ordinary Stop path.
+
+An interruption inside a thread launch can leave its native start uncertain while Python still exposes no thread identifier. In that case `startup_unconfirmed` stays true and `wait()` cannot confirm teardown, even if no worker was observed. A timer construction failure before any launch can have confirmed cleanup. A cancellation, join or finalizer error leaves cleanup unconfirmed even if later operations succeed. Inspect retirement reason and teardown separately. None of these paths can restart the session.
 
 From the research worktree, with the existing 64-bit Windows environment:
 

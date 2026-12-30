@@ -48,43 +48,64 @@ class Observer:
         self.reaped = False
         self.reap_ms = None
         self.teardown_failed = False
+        self.startup_unconfirmed = False
+        self.host_stop_requested = False
         self.phase = "idle"
 
     def start(self):
         with self.lock:
             if self.thread or self.retired.is_set():
                 raise ValueError("session cannot restart")
-            now = time.perf_counter_ns()
-            self.deadline = now + (self.duration_ns if self.selection_ns is None else self.selection_ns)
-            self.thread = threading.Thread(target=self._run, name="foreground observer")
-            if self.selection_ns is None:
-                self.timer = threading.Timer(self.duration_ns / 1e9, self._timeout)
-            else:
-                self.phase = "waiting_for_foreground"
-                self.timer = threading.Timer(0, self._watch_selection_session)
-            self.timer.daemon = True
+            launching = None
             try:
+                now = time.perf_counter_ns()
+                self.deadline = now + (self.duration_ns if self.selection_ns is None else self.selection_ns)
+                self.thread = threading.Thread(target=self._run, name="foreground observer")
+                if self.selection_ns is None:
+                    self.timer = threading.Timer(self.duration_ns / 1e9, self._timeout)
+                else:
+                    self.phase = "waiting_for_foreground"
+                    self.timer = threading.Timer(0, self._watch_selection_session)
+                self.timer.daemon = True
+                if self.host_stop_requested:
+                    raise KeyboardInterrupt
+                launching = self.timer
                 self.timer.start()
+                launching = self.thread
                 self.thread.start()
+                launching = None
+                if self.host_stop_requested:
+                    raise KeyboardInterrupt
                 return
-            except Exception as exc:
-                self._retire("startup_failure")
-                self.timer.cancel()
+            except BaseException as exc:
+                interrupted = not isinstance(exc, Exception)
+                # An interrupt inside Thread.start can precede publication of
+                # ident even after Windows accepted the native thread launch.
+                self.startup_unconfirmed = interrupted and launching is not None and launching.ident is None
+                self._retire("startup_interrupted" if interrupted else "startup_failure")
+                self._cancel_timer()
                 failure = exc
         # A timer already entering its callback needs the retirement lock to exit.
         # If a supervisor actually started, its own finally block owns teardown.
-        if self.thread.ident is None:
+        if self.thread is None or self.thread.ident is None:
             timer_closed = False
             try:
-                if self.timer.ident is not None:
-                    self.timer.join()
-                timer_closed = not self.timer.is_alive()
-            except Exception:
+                if self.timer is not None and self.timer.ident is not None:
+                    self.timer.join(1)
+                timer_closed = self.timer is None or not self.timer.is_alive()
+            except BaseException:
                 self.teardown_failed = True
             finally:
                 self.reap_ms = (time.perf_counter_ns()-self.retired_at)/1e6
-                self.reaped = timer_closed
+                self.reaped = timer_closed and not self.teardown_failed and not self.startup_unconfirmed
         raise failure
+
+    def _cancel_timer(self):
+        if self.timer is not None:
+            try:
+                self.timer.cancel()
+            except BaseException:
+                self.teardown_failed = True
 
     def _timeout(self):
         with self.lock:
@@ -109,7 +130,10 @@ class Observer:
             self.retired.set()
             self.selection_finished.set()
             if self.job:
-                self.job.terminate()
+                try:
+                    self.job.terminate()
+                except BaseException:
+                    self.teardown_failed = True
 
     def stop(self):
         with self.lock:
@@ -117,8 +141,13 @@ class Observer:
 
     def wait(self, seconds):
         if self.thread and self.thread.ident is not None:
-            self.thread.join(seconds)
-        return self.reaped and (self.thread is None or not self.thread.is_alive())
+            try:
+                self.thread.join(seconds)
+            except BaseException:
+                self.teardown_failed = True
+                self.reaped = False
+                raise
+        return self.reaped and not self.teardown_failed and (self.thread is None or not self.thread.is_alive())
 
     @property
     def rows(self):
@@ -239,6 +268,9 @@ class Observer:
         proc = focus = job = None
         attached = False
         try:
+            with self.lock:
+                if self.retired.is_set():
+                    return
             focus = Foreground()
             target = self._initial_target(focus)
             if target is None:
@@ -281,9 +313,9 @@ class Observer:
                     if job:
                         cleanup.callback(job.close)
                     with self.lock:
-                        self.timer.cancel()
                         self.job = None
                         self._retire("finished")
+                        self._cancel_timer()
                     if attached:
                         job.terminate()
                     elif proc:
@@ -294,8 +326,8 @@ class Observer:
                     while job and job.active() and time.perf_counter_ns() < limit:
                         time.sleep(.002)
                     empty = (not job or job.active() == 0) and (not proc or proc.poll() is not None)
-            except Exception:
+            except BaseException:
                 self.teardown_failed = True
             finally:
                 self.reap_ms = (time.perf_counter_ns()-self.retired_at)/1e6
-                self.reaped = empty and not self.teardown_failed
+                self.reaped = empty and not self.teardown_failed and not self.startup_unconfirmed

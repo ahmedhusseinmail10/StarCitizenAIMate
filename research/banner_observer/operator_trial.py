@@ -29,23 +29,23 @@ Sender, party, offer identity and acceptance remain unknown."""
 def trial(reader, seconds):
     session = Observer(reader, seconds, selection_s=SELECTION_SECONDS)
     started = time.monotonic()
-    stop_requested = False
 
     def request_stop(_sig, _frame):
-        nonlocal stop_requested
-        stop_requested = True
+        session.host_stop_requested = True  # Signal handler never acquires the controller lock.
 
     previous = signal.signal(signal.SIGINT, request_stop)
     try:
-        if stop_requested:
+        if session.host_stop_requested:
             return 1
         try:
             session.start()
+        except KeyboardInterrupt:
+            session.stop()
         except Exception:
             if session.status != "startup_failure":
                 raise
         while not session.retired.is_set():
-            if stop_requested:
+            if session.host_stop_requested:
                 session.stop()
                 break
             elapsed = "" if session.bound_at is None else (
@@ -55,13 +55,24 @@ def trial(reader, seconds):
         print(f"{time.monotonic()-started:.2f}s  retired: {session.status}; "
               f"last phase: {session.phase}; checking teardown", flush=True)
     finally:
+        cleanup_error = False
         try:
-            session.stop()
-            confirmed = session.wait(2)
+            try:
+                session.stop()
+            except (Exception, KeyboardInterrupt):
+                cleanup_error = True
+            try:
+                confirmed = session.wait(2)
+            except (Exception, KeyboardInterrupt):
+                cleanup_error = True
+                confirmed = False
         finally:
             signal.signal(signal.SIGINT, previous)
+    cleanup_error = cleanup_error or session.teardown_failed
+    confirmed = confirmed and not cleanup_error
     print(f"teardown={'confirmed' if confirmed else 'UNCONFIRMED'} "
-          f"cleanup_error={session.teardown_failed} reap_ms={session.reap_ms}", flush=True)
+          f"cleanup_error={cleanup_error} startup_unconfirmed={session.startup_unconfirmed} "
+          f"reap_ms={session.reap_ms}", flush=True)
     if not confirmed:
         print("Defer further trials. A blocked native spawn or teardown can keep this host alive.")
         return 3

@@ -6,6 +6,7 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
+import threading
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -138,6 +139,42 @@ class OperatorTests(unittest.TestCase):
 
     def test_unconfirmed_teardown_is_explicit(self):
         code, out, starts, _ = self.run_console("bad_teardown", seconds=.15)
+        self.assertEqual((code, starts), (3, 0))
+        self.assertIn("teardown=UNCONFIRMED cleanup_error=True", out)
+
+    def test_console_start_interruption_reports_retirement_and_cleanup(self):
+        original = threading.Thread.start
+        for mode in ("interrupt", "host_signal", "cancel_error"):
+            def interrupt(thread):
+                original(thread)
+                if thread.name == "foreground observer":
+                    if mode == "host_signal":
+                        signal.raise_signal(signal.SIGINT)
+                    else:
+                        raise KeyboardInterrupt
+
+            previous = signal.getsignal(signal.SIGINT)
+            with self.subTest(mode=mode), patch.object(threading.Thread, "start", interrupt):
+                if mode == "cancel_error":
+                    with patch.object(threading.Timer, "cancel", side_effect=OSError("generated cancel error")):
+                        code, out, starts, samples = self.run_console("observe")
+                    self.assertEqual(code, 3)
+                    self.assertIn("teardown=UNCONFIRMED cleanup_error=True", out)
+                else:
+                    code, out, starts, samples = self.run_console("observe")
+                    self.assertEqual(code, 2)
+                    self.assertIn("teardown=confirmed", out)
+                self.assertIn("retired: startup_interrupted", out)
+                self.assertEqual((starts, samples), (0, 0))
+                self.assertEqual(signal.getsignal(signal.SIGINT), previous)
+
+    def test_console_wait_exception_is_unconfirmed(self):
+        wait = controller.Observer.wait
+        def interrupted_wait(session, seconds):
+            self.assertTrue(wait(session, seconds))
+            raise KeyboardInterrupt("generated wait interruption")
+        with patch.object(controller.Observer, "wait", interrupted_wait):
+            code, out, starts, _ = self.run_console("escape")
         self.assertEqual((code, starts), (3, 0))
         self.assertIn("teardown=UNCONFIRMED cleanup_error=True", out)
 
