@@ -114,6 +114,22 @@ class MissionReplayTests(unittest.TestCase):
             self.assertEqual(citation["ocr_rows"], expected)
             self.assertEqual(citation["reader_origin"], "caller-supplied-reader")
 
+    def test_fixture_limit_from_label_and_self_asserted_origin(self):
+        # Characterize the bounded vocabulary; this preview is never identity evidence.
+        panel = render()
+        ImageDraw.Draw(panel).text((45, 141), "From: June", fill="black",
+                                   font=ImageFont.truetype("arial.ttf", 24))
+        world = Replay(reader)
+        world.arm_next_preview()
+        world.observe(self.panel, 0, 0, 0, epoch=world.epoch)
+        result = world.observe(panel, 1, 200, 200, epoch=world.epoch)
+        texts = [text for _, _, text in result["evidence"][-1]["ocr_rows"]]
+        self.assertIn("from: june", texts)
+        self.assertEqual(result["proposal"]["mode"], "preview_only")
+        self.world.reader.reader_origin = "explicit-local-module"
+        supplied = self.frame(0, 0)
+        self.assertEqual(supplied["evidence"][0]["reader_origin"], "explicit-local-module")
+
     def test_late_same_epoch_duplicate_retires_current_preview(self):
         self.frame(0, 0)
         preview = self.frame(1, 180)["proposal"]

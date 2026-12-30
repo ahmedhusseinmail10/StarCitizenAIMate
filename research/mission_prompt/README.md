@@ -43,9 +43,11 @@ The emitted host microseconds use a monotonic counter for pixel hashing, the OCR
 
 ## Coverage and next test
 
-Three tests exercise generated pixels through the actual OCR helper, including a second sender rendered with a space before the colon. Sender-like rows count toward ambiguity even when malformed. Only the original strict fixture grammar can supply the candidate. The remaining tests inject rows, reader errors or schedule faults. Citations snapshot reader-owned rows, including their contents, before retaining them. No recordings, evaluation assignments, party roster or populated action ledger are inputs.
+Four tests exercise generated pixels through the actual OCR helper, including a second sender rendered with a space before the colon. Sender-like rows count toward ambiguity even when malformed. Only the original strict fixture grammar can supply the candidate. The remaining tests inject rows, reader errors or schedule faults. Citations snapshot reader-owned rows, including their contents, before retaining them. No recordings, evaluation assignments, party roster or populated action ledger are inputs.
 
-The reader-origin field distinguishes calls through the explicitly loaded working-copy module from a caller-supplied test reader. It is descriptive metadata. Direct callers can supply rows unrelated to the pixels. The CLI fingerprints the local module and helper files, without enforcing either digest or attesting to their build, image origin or label independence. The separate file observation adapter enforces pins.
+The conflict rule counts rows beginning with the word `sender`. A generated panel with both `Sender: Nova` and `From: June` can still produce a fixture preview. A person may read these as competing identity cues. Other labels, names, languages and OCR errors are outside this rule. A preview establishes no real sender.
+
+The loader sets a descriptive reader-origin field. Direct callers can supply unrelated rows and self-assert exactly the same origin string as the loader. The field cannot attest that OCR ran. The CLI fingerprints the local module and helper files, without enforcing either digest or attesting to their build, image origin or label independence. The separate file observation adapter enforces pins.
 
 A late duplicate in the same epoch is treated as an ordering failure. Even before expiry it clears newer active evidence and the current preview. The ordering watermark, consumed setting and historical preview record survive. This trades availability for an empty current state after invalid input. A retired-epoch observation is rejected before changing current state.
 
