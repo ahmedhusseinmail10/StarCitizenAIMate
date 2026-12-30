@@ -143,7 +143,8 @@ class Job:
         return info.active
 
     def close(self):
-        self.release(self.handle)
+        if not self.release(self.handle):
+            raise C.WinError(C.get_last_error())
 
 
 def require_worker_job(name):

@@ -68,17 +68,26 @@ def fixture(mode):
         worker.send("captured", before, -1 if mode == "bad_time" else acquired, now(), now())
         assert input() == "ocr"
         begin = now()
+        if mode == "end_before_launch":
+            reported_end = now()
+            time.sleep(.020)
         worker.send("launch", "ocr")
         assert input() == "grant"
+        if mode == "begin_after_launch":
+            begin = now()
         if mode == "ocr":
             helper(mode)
-        if mode == "retry":
+        if mode in ("retry", "end_before_retry", "valid_retry"):
+            reported_end = now()
+            time.sleep(.020)
             worker.send("launch", "ocr")
             assert input() == "grant"
-            helper(mode)
+            if mode == "retry":
+                helper(mode)
         if mode == "stale_ocr":
             time.sleep(.51)
-        worker.send("result", begin, now(), "unknown", "bearing_missing")
+        end = reported_end if mode in ("end_before_launch", "end_before_retry") else now()
+        worker.send("result", begin, end, "unknown", "bearing_missing")
 
 
 class FakeForeground:
@@ -206,6 +215,65 @@ class Trials(unittest.TestCase):
         self.assertEqual((row["state"], row["reason"], row["ocr_calls"]), ("unknown", "bearing_missing", 1))
         self.assertTrue(all(row[k] == "unknown" for k in ("sender", "party", "offer_id", "outcome")))
         self.assertNotIn("lane", row)
+
+    def test_reported_interval_contains_every_ocr_launch_grant(self):
+        for mode in ("end_before_launch", "begin_after_launch", "end_before_retry", "valid_retry"):
+            with self.subTest(mode=mode):
+                s, _ = self.session(mode)
+                self.until(lambda: s.rows or s.retired.is_set())
+                s.stop()
+                self.ended(s)
+                if mode == "valid_retry":
+                    self.assertEqual(s.rows[0]["ocr_calls"], 2)
+                else:
+                    self.assertEqual([row["ocr_calls"] for row in s.rows], [])
+                    self.assertEqual(s.status, "worker_or_boundary_failure")
+
+    def test_wait_does_not_confirm_blocked_or_failed_focus_teardown(self):
+        closing, release = threading.Event(), threading.Event()
+        def fail_close(_focus):
+            closing.set()
+            release.wait(3)
+            raise OSError("generated focus close failure")
+        with patch.object(FakeForeground, "close", fail_close):
+            s, _ = self.session("capture")
+            self.until(lambda: self.child("capture"))
+            s.stop()
+            try:
+                self.assertTrue(closing.wait(2))
+                self.assertFalse(s.wait(0))
+                self.assertFalse(s.reaped)
+            finally:
+                release.set()
+            self.assertFalse(s.wait(2))
+            self.assertFalse(s.thread.is_alive())
+            self.assertTrue(s.teardown_failed)
+            self.assertFalse(s.reaped)
+            self.assertIsNotNone(s.reap_ms)
+
+    def test_retirement_while_spawn_has_not_returned(self):
+        for reason in ("stopped", "deadline"):
+            entered, release = threading.Event(), threading.Event()
+            def blocked_spawn():
+                entered.set()
+                release.wait(3)
+                raise OSError("generated spawn failure")
+            with self.subTest(reason=reason), patch.object(controller, "Foreground", FakeForeground), \
+                    patch.object(controller, "_start_worker", blocked_spawn):
+                s = controller.Observer(READER, .2 if reason == "deadline" else 3)
+                s.start()
+                try:
+                    self.assertTrue(entered.wait(1))
+                    if reason == "stopped":
+                        s.stop()
+                    self.assertTrue(s.retired.wait(1))
+                    self.assertFalse(s.wait(0))
+                    self.assertFalse(s.reaped)
+                    self.assertEqual((s.status, s.rows), (reason, []))
+                finally:
+                    release.set()
+                    s.wait(2)
+                self.assertTrue(s.reaped)
 
     def test_worker_clock_and_subprocess_boundary(self):
         self.assertEqual(worker.capture_start(b"capture_qpc 2 1000", 1000, 1, 2000000), 2000000)

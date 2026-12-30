@@ -1,5 +1,6 @@
 """Research API only. One foreground epoch per explicitly started session."""
 import _winapi
+from contextlib import ExitStack
 import json
 import math
 import msvcrt
@@ -42,6 +43,7 @@ class Observer:
         self.status = "idle"
         self.reaped = False
         self.reap_ms = None
+        self.teardown_failed = False
         self.phase = "idle"
 
     def start(self):
@@ -81,8 +83,8 @@ class Observer:
         with self.lock:
             return [row.copy() for row in self._rows]
 
-    def _allowed(self):
-        if time.perf_counter_ns() >= self.deadline:
+    def _allowed(self, at_ns):
+        if at_ns >= self.deadline:
             self._retire("deadline")
         return not self.retired.is_set()
 
@@ -96,7 +98,7 @@ class Observer:
             if focus.snapshot() != target:
                 raise InterruptedError("focus changed")
             with self.lock:
-                if not self._allowed():
+                if not self._allowed(time.perf_counter_ns()):
                     return
             if proc.poll() is not None:
                 raise OSError("worker exited")
@@ -113,9 +115,9 @@ class Observer:
             if focus.snapshot() != target:
                 raise InterruptedError("focus changed")
             with self.lock:
-                if not self._allowed():
-                    return
                 now = time.perf_counter_ns()
+                if not self._allowed(now):
+                    return
                 reply = None
                 if phase == "ready" and msg == ["ready"]:
                     self.phase = phase = "capture"
@@ -141,12 +143,16 @@ class Observer:
                         self._retire("stale")
                         return
                     ocr_calls += 1
+                    if ocr_calls == 1:
+                        first_ocr_launch = now
+                    last_ocr_launch = now
                     self.phase = "ocr" if ocr_calls == 1 else "ocr_retry"
                     reply = b"grant\n"
                 elif phase == "ocr" and msg[0] == "result":
                     require(len(msg) == 5 and ocr_calls > 0)
                     _, begin, end, state, reason = msg
-                    require(type(begin) is int and type(end) is int and ocr_grant <= begin <= end <= now)
+                    require(type(begin) is int and type(end) is int and
+                            ocr_grant <= begin <= first_ocr_launch <= last_ocr_launch <= end <= now)
                     require(type(state) is str and type(reason) is str and reason in OCR_REASONS.get(state, ()))
                     if now - acquired >= 500_000_000:
                         self._retire("stale")
@@ -179,7 +185,7 @@ class Observer:
             job = Job()
             # Worker bootstrap has no child-launch path before its blocking stdin read.
             with self.lock:
-                if not self._allowed():
+                if not self._allowed(time.perf_counter_ns()):
                     return
             # Launching this inert bootstrap can block in Windows. Keep Stop's
             # lock free. It cannot start a sample until the separate grant below.
@@ -188,10 +194,10 @@ class Observer:
             attached = True
             with self.lock:
                 self.job = job
-                if not self._allowed():
-                    return
                 initial = (json.dumps([job.name, self.reader, *target[:4]])+"\n").encode()
                 require(len(initial) <= 2048)
+                if not self._allowed(time.perf_counter_ns()):
+                    return
                 proc.stdin.write(initial)
             self._loop(proc, focus, target)
         except InterruptedError:
@@ -201,27 +207,34 @@ class Observer:
             with self.lock:
                 self._retire("worker_or_boundary_failure")
         finally:
-            with self.lock:
-                self.timer.cancel()
-                self._retire("finished")
-                self.job = None
+            empty = False
             try:
-                if attached:
-                    job.terminate()
-                elif proc:
-                    proc.kill()
-                if proc:
-                    proc.wait(timeout=1)
-                limit = self.retired_at + 1_000_000_000
-                while job and job.active() and time.perf_counter_ns() < limit:
-                    time.sleep(.002)
-                self.reaped = (not job or job.active() == 0) and (not proc or proc.poll() is not None)
+                with ExitStack() as cleanup:
+                    cleanup.callback(self.timer.join)
+                    if focus:
+                        cleanup.callback(focus.close)
+                    if proc:
+                        cleanup.callback(proc._handle.Close)
+                        cleanup.callback(proc.stdout.close)
+                        cleanup.callback(proc.stdin.close)
+                    if job:
+                        cleanup.callback(job.close)
+                    with self.lock:
+                        self.timer.cancel()
+                        self.job = None
+                        self._retire("finished")
+                    if attached:
+                        job.terminate()
+                    elif proc:
+                        proc.kill()
+                    if proc:
+                        proc.wait(timeout=1)
+                    limit = self.retired_at + 1_000_000_000
+                    while job and job.active() and time.perf_counter_ns() < limit:
+                        time.sleep(.002)
+                    empty = (not job or job.active() == 0) and (not proc or proc.poll() is not None)
+            except Exception:
+                self.teardown_failed = True
             finally:
-                if job:
-                    job.close()
-                if proc:
-                    proc.stdin.close()
-                    proc.stdout.close()
-                if focus:
-                    focus.close()
                 self.reap_ms = (time.perf_counter_ns()-self.retired_at)/1e6
+                self.reaped = empty and not self.teardown_failed
