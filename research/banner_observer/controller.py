@@ -31,10 +31,14 @@ def _start_worker():
 
 class Observer:
 
-    def __init__(self, reader, duration_s):
+    def __init__(self, reader, duration_s, *, selection_s=None):
         require(type(duration_s) in (int, float) and math.isfinite(duration_s) and 0 < duration_s <= 60)
+        require(selection_s is None or (type(selection_s) in (int, float) and 0 < selection_s <= 10))
         self.reader = str(reader)
         self.duration_ns = int(duration_s * 1e9)
+        self.selection_ns = None if selection_s is None else int(selection_s * 1e9)
+        self.selection_finished = threading.Event()
+        self.bound_at = None
         self.lock = threading.Lock()
         self.retired = threading.Event()
         self.thread = self.job = None
@@ -50,9 +54,14 @@ class Observer:
         with self.lock:
             if self.thread or self.retired.is_set():
                 raise ValueError("session cannot restart")
-            self.deadline = time.perf_counter_ns() + self.duration_ns
+            now = time.perf_counter_ns()
+            self.deadline = now + (self.duration_ns if self.selection_ns is None else self.selection_ns)
             self.thread = threading.Thread(target=self._run, name="foreground observer")
-            self.timer = threading.Timer(self.duration_ns / 1e9, self._timeout)
+            if self.selection_ns is None:
+                self.timer = threading.Timer(self.duration_ns / 1e9, self._timeout)
+            else:
+                self.phase = "waiting_for_foreground"
+                self.timer = threading.Timer(0, self._watch_selection_session)
             self.timer.daemon = True
             try:
                 self.timer.start()
@@ -81,11 +90,24 @@ class Observer:
         with self.lock:
             self._retire("deadline")
 
+    def _watch_selection_session(self):
+        self.selection_finished.wait(max(0, self.deadline-time.perf_counter_ns()) / 1e9)
+        with self.lock:
+            if self.retired.is_set():
+                return
+            if self.bound_at is None:
+                self._retire("selection_timeout")
+                return
+            remaining = max(0, self.deadline-time.perf_counter_ns()) / 1e9
+        if not self.retired.wait(remaining):
+            self._timeout()
+
     def _retire(self, reason):
         if not self.retired.is_set():
             self.status = reason
             self.retired_at = time.perf_counter_ns()
             self.retired.set()
+            self.selection_finished.set()
             if self.job:
                 self.job.terminate()
 
@@ -105,8 +127,27 @@ class Observer:
 
     def _allowed(self, at_ns):
         if at_ns >= self.deadline:
-            self._retire("deadline")
+            selecting = self.selection_ns is not None and self.bound_at is None
+            self._retire("selection_timeout" if selecting else "deadline")
         return not self.retired.is_set()
+
+    def _initial_target(self, focus):
+        if self.selection_ns is None:
+            return focus.snapshot()
+        while not self.retired.is_set():
+            target = focus.snapshot()
+            with self.lock:
+                now = time.perf_counter_ns()
+                if not self._allowed(now):
+                    return None
+                if target is not None:
+                    self.bound_at = now
+                    self.deadline = now + self.duration_ns
+                    self.phase = "bootstrap"
+                    self.selection_finished.set()
+                    return target
+            self.retired.wait(.025)
+        return None
 
     def _loop(self, proc, focus, target):
         buf = bytearray()
@@ -199,7 +240,7 @@ class Observer:
         attached = False
         try:
             focus = Foreground()
-            target = focus.snapshot()
+            target = self._initial_target(focus)
             if target is None:
                 raise InterruptedError("unqualified foreground")
             job = Job()
