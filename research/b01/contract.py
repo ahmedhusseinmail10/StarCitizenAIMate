@@ -41,7 +41,12 @@ class Sequence:
         if self.context != (source,profile):
             self.reset("source_or_profile_change")
             self.context = (source,profile)
-        if not math.isfinite(t) or t < 0:
+        try:
+            valid = math.isfinite(t) and t >= 0
+        except (TypeError, ValueError, OverflowError):
+            self.invalidate("bad_time")
+            raise
+        if not valid:
             self.reset("bad_time")
             raise ValueError("bad clock")
         if self.last:
@@ -62,11 +67,7 @@ class Sequence:
              chevrons, rivals, seek=False):
         if seek:
             self.reset("explicit_seek")
-        try:
-            self.at(source,profile,t)
-        except (TypeError, OverflowError):
-            self.invalidate("bad_time")
-            raise
+        self.at(source,profile,t)
         try:
             require(type(ordinal) is int and type(frame) is int and min(ordinal,frame)>=0,
                     "invalid index")

@@ -22,6 +22,39 @@ FIXTURE_FILES = (
 )
 
 
+RESULT_FILES = (
+    "results/timeline.jsonl", "results/timeline.html", "results/scores.json",
+    "results/tests.txt", "results/replay-sha256.txt", "results/run-record.tmp",
+    "results/run-record.json",
+)
+OUTPUT_DIRS = ("fixtures", "evidence", "results")
+
+
+def check_output_paths(root):
+    """Under a stable root, inspect all existing destinations before the first mutation."""
+    for path in (root, *(root / name for name in OUTPUT_DIRS)):
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            if path == root:
+                raise
+            continue
+        if not stat.S_ISDIR(info.st_mode) or is_reparse_point(info):
+            raise ValueError("unsafe output directory")
+
+    for name in (*FIXTURE_FILES, *RESULT_FILES):
+        try:
+            info = (root / name).lstat()
+        except FileNotFoundError:
+            continue
+        if not stat.S_ISREG(info.st_mode) or is_reparse_point(info) or info.st_nlink != 1:
+            raise ValueError("unsafe output file")
+
+
+def is_reparse_point(info):
+    return bool(getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
 def check_members(root, *, complete):
     """Check names and entry types before any inventory content reads."""
     directories = {"knowledge", "fixtures", "evidence", "results"}
@@ -38,7 +71,7 @@ def check_members(root, *, complete):
         for name, entry in entries.items():
             info = entry.lstat()
             check_type = stat.S_ISDIR if name in subdirs else stat.S_ISREG
-            if not check_type(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            if not check_type(info.st_mode) or is_reparse_point(info):
                 raise ValueError("unexpected research inventory entry type")
 
 
@@ -60,7 +93,8 @@ def require_match(before, after, label):
 
 
 def main(root=ROOT, runner=run):
-    for directory in ("fixtures", "evidence", "results"):
+    check_output_paths(root)
+    for directory in OUTPUT_DIRS:
         (root / directory).mkdir(exist_ok=True)
     record_path = root/"results/run-record.json"
     # Outputs are regenerated in place. A failed run must not retain a success record.

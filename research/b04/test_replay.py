@@ -1,6 +1,7 @@
 import copy
 import dataclasses
 import io
+import os
 import unittest
 import tempfile
 import run_record
@@ -347,6 +348,55 @@ class ProvenanceTests(unittest.TestCase):
                      "results/run-record.json", "results/timeline.jsonl",
                      "results/timeline.html", "results/scores.json"):
             (root / name).write_text("initial")
+
+    def test_redirected_results_directory_preserves_external_record(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "package"
+            root.mkdir()
+            external = Path(directory) / "external"
+            external.mkdir()
+            record = external / "run-record.json"
+            record.write_text("previous success")
+            redirect = root / "results"
+            if os.name == "nt":
+                import _winapi
+                _winapi.CreateJunction(str(external), str(redirect))
+            else:
+                redirect.symlink_to(external, target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, "^unsafe output directory$"):
+                run_record.main(root, lambda *args: self.fail("unexpected child"))
+            self.assertEqual(record.read_text(), "previous success")
+            self.assertEqual({p.name for p in root.iterdir()}, {"results"})
+
+    def test_linked_output_files_preserve_sentinels(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "package"
+            root.mkdir()
+            self.populate(root)
+            sentinel = Path(directory) / "sentinel.txt"
+            sentinel.write_text("external sentinel")
+            record = root / "results/run-record.json"
+            for name in (*run_record.FIXTURE_FILES, *run_record.RESULT_FILES):
+                with self.subTest(name=name):
+                    output = root / name
+                    output.unlink(missing_ok=True)
+                    output.hardlink_to(sentinel)
+                    with self.assertRaisesRegex(ValueError, "^unsafe output file$"):
+                        run_record.main(root, lambda *args: self.fail("unexpected child"))
+                    self.assertTrue(output.samefile(sentinel))
+                    self.assertEqual(sentinel.read_text(), "external sentinel")
+                    self.assertEqual(record.read_text(), "external sentinel" if output == record else "initial")
+                    output.unlink()
+                    output.write_text("initial")
+
+    def test_nonordinary_output_preserves_success_record(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.populate(root)
+            (root / "results/run-record.tmp").mkdir()
+            with self.assertRaisesRegex(ValueError, "^unsafe output file$"):
+                run_record.main(root, lambda *args: self.fail("unexpected child"))
+            self.assertEqual((root / "results/run-record.json").read_text(), "initial")
 
     def test_preexisting_extras_rejected_before_hash_or_run(self):
         for name in ("unlisted.py", "unlisted.md", "knowledge/unlisted.json",

@@ -103,6 +103,12 @@ class SequenceTests(unittest.TestCase):
             self.event(2, 3, t="paused")
         self.assert_invalid_at_pause(epoch, "bad_time")
 
+    def test_direct_query_with_nonnumeric_time_at_frozen_timestamp(self):
+        epoch = self.prime_diagnostic()
+        with self.assertRaises(TypeError):
+            self.seq.at("synthetic-source", RELEASE, "paused")
+        self.assert_invalid_at_pause(epoch, "bad_time")
+
     def check_failure_at_pause(self, stage):
         from contextlib import nullcontext
         epoch = self.prime_diagnostic()
