@@ -1,5 +1,6 @@
 import copy
 import dataclasses
+import hashlib
 import io
 import os
 import unittest
@@ -7,6 +8,7 @@ import tempfile
 import run_record
 from pathlib import Path
 from unittest.mock import patch
+from PIL import UnidentifiedImageError
 
 import audit_sources
 from evaluate import evaluate
@@ -170,6 +172,15 @@ class DispatchTests(unittest.TestCase):
             self.assertIsNone(view[field], field)
         self.assertEqual(self.w.last_index, 0)
 
+    def assert_same_clock_recovery(self, frame, epoch):
+        fresh = self.w.dispatch(frame, self.p)
+        self.assertTrue(self.w.receive(self.w.finish(fresh)))
+        view = self.w.snapshot()
+        self.assertEqual((view["ms"], view["epoch"], self.w.last_index), (frame["ms"], epoch, 1))
+        self.assertEqual((view["state"], view["instance"], view["target"]), ("identified", "42", [35, 4, 53, 18]))
+        self.assertEqual(view["citation"], {k: frame[k] for k in ("source", "index", "ms", "size", "sha256")})
+        self.assertEqual(view["expires_ms"], frame["ms"] + self.p["ttl_ms"])
+
     def test_capture_failure_retires_completion_before_expiry(self):
         frame = self.prime_identified()
         epoch = self.w.epoch
@@ -195,16 +206,33 @@ class DispatchTests(unittest.TestCase):
         self.assertGreater(self.w.epoch, epoch)
         self.assertTrue(self.w.receive(self.w.finish(self.dispatch())))
 
-    def test_read_error_retires_pending_job_and_propagates(self):
+    def test_truncated_png_retires_job_and_recovers_at_same_clock(self):
+        frame = self.prime_identified()
+        epoch = self.w.epoch
+        prefix = (run_record.ROOT / frame["path"]).read_bytes()[:8]
+        self.assertEqual(prefix, b"\x89PNG\r\n\x1a\n")
+        truncated = dict(frame, sha256=hashlib.sha256(prefix).hexdigest())
+        with patch.object(Path, "read_bytes", return_value=prefix):
+            bad = self.w.dispatch(truncated, self.p)
+        self.assertEqual(bad.pixels, prefix)
+        with self.assertRaises(UnidentifiedImageError):
+            self.w.finish(bad)
+        self.assert_failed_frame("observation failed", frame["ms"], epoch)
+        with self.assertRaisesRegex(ValueError, "retired"):
+            self.w.finish(bad)
+        self.assert_same_clock_recovery(frame, epoch)
+
+    def test_interrupted_read_retires_pending_job_and_recovers_at_same_clock(self):
         frame = self.prime_identified()
         pending = self.w.dispatch(frame, self.p)
-        error = OSError("synthetic read interruption")
-        with patch.object(Path, "read_bytes", side_effect=error), self.assertRaises(OSError) as caught:
+        error = InterruptedError("synthetic read interruption")
+        with patch.object(Path, "read_bytes", side_effect=error), self.assertRaises(InterruptedError) as caught:
             self.w.dispatch(frame, self.p)
         self.assertIs(caught.exception, error)
         self.assert_failed_frame("capture failed", frame["ms"], pending.epoch)
         with self.assertRaisesRegex(ValueError, "retired"):
             self.w.finish(pending)
+        self.assert_same_clock_recovery(frame, pending.epoch)
 
     def test_unauthorized_work_cannot_discard_live_evidence(self):
         frame = self.prime_identified()
