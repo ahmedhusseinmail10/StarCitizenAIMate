@@ -104,6 +104,7 @@ class Memory:
                 size = prior_size
         else:
             require(r["mode"] != "still" or not self._citations, "second index for still manifest")
+            require(len(self._citations) < 2048, "manifest frame limit exceeded")
             # Only compare indices actually supplied. No intermediate frames are assumed.
             for index, (known, _) in self._citations.items():
                 source_ms, available_ms = known[2:]

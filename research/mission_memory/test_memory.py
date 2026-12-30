@@ -173,6 +173,33 @@ class Tests(unittest.TestCase):
             self.assertEqual(snapshot[name], "unknown")
         self.assertNotIn("action", snapshot)
 
+    def test_manifest_distinct_index_limit_across_epochs(self):
+        # Learn the higher half first, then a sparse lower half after rewind.
+        for half, start in enumerate((2048, 0)):
+            if half:
+                self.m.reset()
+            for n in range(1024):
+                self.m.record(row(start + 2*n, epoch=half+1, gap=n > 0, segment=n))
+        self.m.reset()
+        before = self.m.snapshot()
+        self.assertEqual(sum(e["kind"] == "observation" for e in before["events"]), 2048)
+        # Index 1 fits the known clock neighbors. Only the cardinality rule rejects it.
+        with self.assertRaisesRegex(ValueError, "frame limit"):
+            self.m.record(row(1, epoch=3))
+        for changed in ({"manifest_sha256": "a"*64}, {"source_sha256": "b"*64}):
+            with self.assertRaisesRegex(ValueError, "stream"):
+                self.m.record(row(0, epoch=3, **changed))
+            other = Memory()
+            other.record(row(1, **changed))
+            self.assertEqual(other.snapshot()["events"][0]["record"]["index"], 1)
+        self.assertEqual(self.m.snapshot(), before)
+        self.m.record(row(0, epoch=3, state="failure", reason="ocr"))
+        self.m.reset()
+        self.m.record(row(0, epoch=4))
+        after = self.m.snapshot()
+        self.assertEqual(after["events"][:-3], before["events"])
+        self.assertEqual(after["accepted_outcome"], "unknown")
+
     def test_reset_rejects_earlier_time_at_higher_index(self):
         self.m.record(row(1, source_ms=100, available_ms=100))
         self.m.reset()

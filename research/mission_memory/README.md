@@ -10,6 +10,8 @@ Across epochs, a previously seen index in the bound stream must retain its decla
 
 A new sequence index must also fit the known indices on either side: source time increases strictly with index, and availability may stay equal or increase. Across resets, observations can arrive sparsely and in any index order consistent with those clocks. A still manifest can contribute just one distinct index across all attempts. The journal makes no claim about unseen entries or completion.
 
+The adapter permits at most 2,048 frames in one sequence manifest. The journal applies that ceiling to distinct indices across all epochs of its bound stream. Repeat attempts for a known index do not consume another slot. Reaching the ceiling establishes neither authenticity nor completeness.
+
 The Python API adds reviewer claims with `annotate(observation, reviewer, field, value, supersedes=...)`. A correction must cite that reviewer's latest revision for that field and frame. Conflicting current values yield disputed/unknown in the review summary. Earlier revisions remain inspectable. Agreement remains reviewer testimony. The observed sender, membership, offer identity and acceptance fields remain unknown even if reviewers agree. Titles, nearby names and reported keypresses are annotations only.
 
 `set_watch` records a simulated banner preference. It changes neither observations nor an external tool. Stop freezes writes and clears the preference. Reset preserves history, clears the preference and starts a new epoch for the same stream. Readouts are defensive copies. Event numbers and reviewer aliases have meaning only inside this journal. It provides no persistent custody, reviewer authentication, concurrency support or linkage across sessions.
