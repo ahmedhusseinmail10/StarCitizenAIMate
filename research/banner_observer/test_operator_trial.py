@@ -23,6 +23,59 @@ class Terminal(StringIO):
 
 
 class OperatorTests(unittest.TestCase):
+    def test_missing_dependency_exits_as_setup_failure(self):
+        # -S hides the installed site packages in this fresh interpreter.
+        result = subprocess.run([sys.executable, "-I", "-B", "-S", console.__file__],
+                                capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("dependency", result.stderr)
+        self.assertNotIn("Type "+console.START, result.stdout)
+
+    def test_escaping_host_stop_error_preserves_independent_wait(self):
+        stop, wait = controller.Observer.stop, controller.Observer.wait
+        outcomes = []
+        def stop_error(session):
+            stop(session)
+            raise OSError("generated Stop error")
+        def record_wait(session, seconds):
+            outcomes.append(wait(session, seconds))
+            return outcomes[-1]
+        with patch.object(controller.Observer, "stop", stop_error), patch.object(controller.Observer, "wait", record_wait):
+            code, out, starts, _ = self.run_console("active_stop")
+        self.assertEqual((code, starts, outcomes), (3, 1, [True]))
+        self.assertIn("retired: stopped", out)
+        self.assertIn("teardown=UNCONFIRMED", out)
+        self.assertIn("stop_error=True controller_wait=confirmed", out)
+
+    def test_contained_job_termination_error_is_reported(self):
+        terminate = controller.Job.terminate
+        attempts = []
+        def fail_once(job):
+            attempts.append(True)
+            if len(attempts) == 1:
+                raise OSError("generated termination error")
+            terminate(job)
+        with patch.object(controller.Job, "terminate", fail_once):
+            code, out, starts, _ = self.run_console("active_stop")
+        self.assertGreaterEqual(len(attempts), 2)
+        self.assertEqual((code, starts), (3, 1))
+        self.assertIn("teardown=UNCONFIRMED cleanup_error=True", out)
+        self.assertIn("stop_error=True controller_wait=unconfirmed", out)
+
+    def test_stop_failure_before_retirement_retries_and_keeps_error(self):
+        stop = controller.Observer.stop
+        calls = []
+        def fail_once(session):
+            calls.append(session.retired.is_set())
+            if len(calls) == 1:
+                raise OSError("generated early Stop error")
+            stop(session)
+        with patch.object(controller.Observer, "stop", fail_once):
+            code, out, _, _ = self.run_console("host_stop")
+        self.assertEqual((calls, code), ([False, False], 3))
+        self.assertIn("retired: stopped", out)
+        self.assertIn("stop_error=True controller_wait=confirmed", out)
+
     def run_console(self, mode, response=console.START, seconds=1.5, choice="30"):
         out = Terminal()
         target = fixtures.FakeForeground()
@@ -141,6 +194,7 @@ class OperatorTests(unittest.TestCase):
         code, out, starts, _ = self.run_console("bad_teardown", seconds=.15)
         self.assertEqual((code, starts), (3, 0))
         self.assertIn("teardown=UNCONFIRMED cleanup_error=True", out)
+        self.assertIn("stop_error=False controller_wait=unconfirmed", out)
 
     def test_console_start_interruption_reports_retirement_and_cleanup(self):
         original = threading.Thread.start
@@ -177,6 +231,7 @@ class OperatorTests(unittest.TestCase):
             code, out, starts, _ = self.run_console("escape")
         self.assertEqual((code, starts), (3, 0))
         self.assertIn("teardown=UNCONFIRMED cleanup_error=True", out)
+        self.assertIn("stop_error=False controller_wait=error", out)
 
 
 if __name__ == "__main__":

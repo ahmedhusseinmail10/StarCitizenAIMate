@@ -7,9 +7,16 @@ import time
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from controller import Observer
-from worker import CAPTURE
-from observe import HELPER, READER
+try:
+    from controller import Observer
+    from worker import CAPTURE
+    from observe import HELPER, READER
+except (ImportError, OSError):
+    if __name__ != "__main__":
+        raise
+    print("Setup rejected. A required observer dependency could not be loaded. "
+          "Use the documented checkout environment.", file=sys.stderr)
+    raise SystemExit(2)
 
 SELECTION_SECONDS = 10
 START = "START ONE OBSERVATION"
@@ -40,38 +47,46 @@ def trial(reader, seconds):
         try:
             session.start()
         except KeyboardInterrupt:
-            session.stop()
+            session.host_stop_requested = True
         except Exception:
             if session.status != "startup_failure":
                 raise
         while not session.retired.is_set():
             if session.host_stop_requested:
-                session.stop()
                 break
             elapsed = "" if session.bound_at is None else (
                 f"  observation={(time.perf_counter_ns()-session.bound_at)/1e9:.2f}s/{seconds}s")
             print(f"total={time.monotonic()-started:.2f}s  {session.phase}{elapsed}", flush=True)
             session.retired.wait(.25)
-        print(f"{time.monotonic()-started:.2f}s  retired: {session.status}; "
-              f"last phase: {session.phase}; checking teardown", flush=True)
     finally:
-        cleanup_error = False
+        stop_error = False
         try:
             try:
                 session.stop()
             except (Exception, KeyboardInterrupt):
-                cleanup_error = True
+                stop_error = True
+                if not session.retired.is_set():
+                    try:
+                        session.stop()
+                    except (Exception, KeyboardInterrupt):
+                        pass  # Keep the first failure and still consult wait().
+            retirement = f"retired: {session.status}" if session.retired.is_set() else "retirement unconfirmed"
             try:
-                confirmed = session.wait(2)
-            except (Exception, KeyboardInterrupt):
-                cleanup_error = True
-                confirmed = False
+                print(f"{time.monotonic()-started:.2f}s  {retirement}; "
+                      f"last phase: {session.phase}; checking teardown", flush=True)
+            finally:
+                try:
+                    wait_result = "confirmed" if session.wait(2) else "unconfirmed"
+                except (Exception, KeyboardInterrupt):
+                    wait_result = "error"
         finally:
             signal.signal(signal.SIGINT, previous)
-    cleanup_error = cleanup_error or session.teardown_failed
-    confirmed = confirmed and not cleanup_error
+    stop_error = stop_error or session.termination_failed
+    cleanup_error = stop_error or session.teardown_failed or wait_result == "error"
+    confirmed = wait_result == "confirmed" and not cleanup_error
     print(f"teardown={'confirmed' if confirmed else 'UNCONFIRMED'} "
-          f"cleanup_error={cleanup_error} startup_unconfirmed={session.startup_unconfirmed} "
+          f"cleanup_error={cleanup_error} stop_error={stop_error} controller_wait={wait_result} "
+          f"startup_unconfirmed={session.startup_unconfirmed} "
           f"reap_ms={session.reap_ms}", flush=True)
     if not confirmed:
         print("Defer further trials. A blocked native spawn or teardown can keep this host alive.")

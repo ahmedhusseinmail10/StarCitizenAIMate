@@ -30,3 +30,7 @@ Exit 1 means cancelled before observation. Exit 2 covers rejected setup, a bound
 See the [controller guarantees and generated tests](README.md) and the [receiving-player handoff](../mission_memory/recording-handoff.md).
 
 During startup the console reports `startup_interrupted` for an interruption caught by the controller, or `startup_failure` for a setup exception. If no thread was launched, cleanup can still be confirmed. If an interrupted native launch cannot be accounted for, the console shows `startup_unconfirmed=True`; a cancellation or cleanup error shows `cleanup_error=True`. Either leaves teardown unconfirmed (exit 3). Defer further trials in that case.
+
+A required observer dependency that fails to import is a setup rejection (exit 2) before the start prompt. Exit 1 is reserved for cancellation before observation.
+
+Read `stop_error` alongside `controller_wait`. A Stop exception or a failed job termination during retirement sets `stop_error=True`. The console still calls `wait(2)` and reports its result as `confirmed`, `unconfirmed` or `error` (wait raised). If Stop raised before retirement, the console makes one further Stop request. An error remains visible even if that retry succeeds or the controller confirms shutdown. In that case the overall verdict remains `teardown=UNCONFIRMED` and the console exits 3.

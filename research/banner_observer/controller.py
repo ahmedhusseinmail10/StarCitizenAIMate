@@ -48,6 +48,7 @@ class Observer:
         self.reaped = False
         self.reap_ms = None
         self.teardown_failed = False
+        self.termination_failed = False
         self.startup_unconfirmed = False
         self.host_stop_requested = False
         self.phase = "idle"
@@ -133,6 +134,7 @@ class Observer:
                 try:
                     self.job.terminate()
                 except BaseException:
+                    self.termination_failed = True
                     self.teardown_failed = True
 
     def stop(self):
