@@ -398,9 +398,45 @@ class Trials(unittest.TestCase):
             with patch.object(f, "pump", side_effect=lambda: f.changed()):
                 self.assertIsNone(f.snapshot())
 
+    def test_dpi_interrupt_immediately_after_setter_return(self):
+        f = self.qualified_window()
+        state = self.dpi_double(f)
+        setter = f.set_dpi.__code__
+        measure = f.physical_client_size.__code__
+        returned = False
+        def interrupt(frame, event, arg):
+            nonlocal returned
+            if frame.f_code is setter and event == "return":
+                returned = True
+            if returned and frame.f_code is measure and event == "line":
+                raise KeyboardInterrupt("after DPI setter returned")
+            return interrupt
+        original = sys.gettrace()
+        try:
+            sys.settrace(interrupt)
+            with self.assertRaisesRegex(KeyboardInterrupt, "after DPI setter returned"):
+                f.physical_client_size(42)
+        finally:
+            sys.settrace(original)
+        self.assertEqual((state.context, state.reads), (71, []))
+
+    def test_dpi_interrupt_before_setter_token_is_received(self):
+        f = self.qualified_window()
+        state = self.dpi_double(f)
+        switch = f.set_dpi
+        def interrupt(value):
+            old = switch(value)
+            if value == -4:
+                raise KeyboardInterrupt("DPI setter interrupted")
+            return old
+        f.set_dpi = interrupt
+        with self.assertRaisesRegex(KeyboardInterrupt, "DPI setter interrupted"):
+            f.physical_client_size(42)
+        self.assertEqual((state.context, state.reads), (71, []))
+
     def test_dpi_or_geometry_failure_yields_no_size(self):
         f = self.qualified_window()
-        for fault in ("enter", "verify_entry", "rect_failed", "empty", "bad_origin", "interrupt",
+        for fault in ("initial", "enter", "verify_entry", "rect_failed", "empty", "bad_origin", "interrupt",
                       "restore", "verify_restored", "unexpected_displaced"):
             with self.subTest(fault=fault):
                 state = self.dpi_double(f)
@@ -413,8 +449,8 @@ class Trials(unittest.TestCase):
                     old = switch(value)
                     return 99 if fault == "unexpected_displaced" and value == 71 else old
                 def read_context():
-                    if (fault == "verify_entry" and state.context == -4
-                            or fault == "verify_restored" and state.context == 71):
+                    if (fault == "initial" or fault == "verify_entry" and state.context == -4
+                            or fault == "verify_restored" and transitions == [-4, 71]):
                         return None
                     return get()
                 def read_rect(hwnd, ptr):
@@ -429,9 +465,10 @@ class Trials(unittest.TestCase):
                 f.set_dpi, f.get_dpi, f.rect = change, read_context, read_rect
                 with self.assertRaises(OSError):
                     f.snapshot()
-                self.assertEqual(transitions, [-4] if fault == "enter" else [-4, 71])
+                expected = {"initial": [], "enter": [-4]}
+                self.assertEqual(transitions, expected.get(fault, [-4, 71]))
                 self.assertEqual(state.context, -4 if fault == "restore" else 71)
-                self.assertEqual(state.reads, [] if fault in ("enter", "verify_entry") else [-4])
+                self.assertEqual(state.reads, [] if fault in ("initial", "enter", "verify_entry") else [-4])
 
     def test_stop_and_focus_loss_around_physical_measurement(self):
         f = self.qualified_window()

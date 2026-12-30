@@ -69,10 +69,14 @@ class Foreground:
 
     def physical_client_size(self, hwnd):
         rect = W.RECT()
-        previous = self.set_dpi(PER_MONITOR_AWARE_V2)
-        if not previous:
-            raise OSError("physical client coordinate context unavailable")
+        original = self.get_dpi()
+        if not original:
+            raise OSError("prior client coordinate context unavailable")
+        previous = None
         try:
+            previous = self.set_dpi(PER_MONITOR_AWARE_V2)
+            if not previous or not self.same_dpi(previous, original):
+                raise OSError("physical client coordinate context transition unverified")
             if not self.same_dpi(self.get_dpi(), PER_MONITOR_AWARE_V2):
                 raise OSError("physical client coordinate context unverified")
             if (not self.rect(hwnd, C.byref(rect)) or rect.left != 0 or rect.top != 0
@@ -80,10 +84,13 @@ class Foreground:
                 raise OSError("physical client rectangle unavailable")
             return rect.right, rect.bottom
         finally:
-            replaced = self.set_dpi(previous)
-            if (not replaced or not self.same_dpi(self.get_dpi(), previous)
-                    or not self.same_dpi(replaced, PER_MONITOR_AWARE_V2)):
-                raise OSError("physical client coordinate context transition unverified")
+            # Prefer the setter's restore token. An interruption can occur after
+            # the native change but before Python receives that token.
+            if previous or not self.same_dpi(self.get_dpi(), original):
+                replaced = self.set_dpi(previous or original)
+                if (not replaced or not self.same_dpi(self.get_dpi(), original)
+                        or (previous and not self.same_dpi(replaced, PER_MONITOR_AWARE_V2))):
+                    raise OSError("physical client coordinate context restoration unverified")
 
     def snapshot(self):
         self.pump()
