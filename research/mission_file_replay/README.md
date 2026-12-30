@@ -23,7 +23,7 @@ Input handles remain pinned through publication. The sole output is published us
 
 ### Recovering a missing digest
 
-Publication and digest delivery are separate. A closed stdout previously produced exit 120 after a complete manifest was published. The CLI now reports exit 3 if it detects digest delivery failure after successful publication or verification. Interruption, a missing receipt or a nonzero exit alone leaves the destination's status unresolved.
+Publication and digest delivery are separate. Earlier versions could exit 120 during interpreter shutdown after publication or verification. If the CLI detects a digest write failure after either operation succeeds, it attempts a diagnostic on stderr and exits 3 even if that pipe is also closed. With both pipes closed the caller receives no digest or diagnostic. An interrupted process, a missing receipt or a nonzero exit alone cannot establish which bytes are present. Use the read-only recovery procedure below.
 
 1. Preserve the destination, exact original plan, inputs and any independently retained pins. If the destination exists, run the following with a working stdout. Verification rechecks supplied pins and compares the existing bytes with the exact serialization produced from the supplied plan and current inputs. It never creates, repairs or replaces the destination.
 

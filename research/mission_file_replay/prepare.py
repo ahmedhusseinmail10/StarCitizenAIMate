@@ -104,5 +104,9 @@ if __name__ == "__main__":
         if os.write(sys.stdout.fileno(), receipt) != len(receipt):
             raise OSError("short receipt")
     except (OSError, ValueError, AttributeError):
-        print("Manifest operation completed; digest delivery failed", file=sys.stderr)
+        # Keep a broken diagnostic pipe from leaving buffered data for interpreter shutdown.
+        try:
+            os.write(sys.stderr.fileno(), b"Manifest operation completed; digest delivery failed\n")
+        except (OSError, ValueError, AttributeError):
+            pass
         sys.exit(3)

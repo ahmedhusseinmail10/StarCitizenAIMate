@@ -24,10 +24,10 @@ class Recovery(unittest.TestCase):
                     source_sha256=sha256(source.read_bytes()).hexdigest(),
                     frames=[dict(file=png.name, index=0, source_ms=0, available_ms=0,
                                  png_sha256=sha256(png.read_bytes()).hexdigest())])
-        def run(path, *options, stdout=subprocess.PIPE, input_source=source):
+        def run(path, *options, stdout=subprocess.PIPE, stderr=subprocess.PIPE, input_source=source):
             return subprocess.run([sys.executable, "-I", "-B", str(PREPARE), "--source", str(input_source),
                                    "--output", str(path), *options], input=json.dumps(plan).encode(),
-                                  stdout=stdout, stderr=subprocess.PIPE)
+                                  stdout=stdout, stderr=stderr)
 
         reference = ROOT / "reference.json"
         normal = run(reference)
@@ -37,6 +37,16 @@ class Recovery(unittest.TestCase):
         os.close(receiver)
         with os.fdopen(sender, "wb") as closed_pipe:
             lost = run(path, stdout=closed_pipe)
+            lost_verify = run(path, "--verify-existing", stdout=closed_pipe)
+            both_path = ROOT / "both-closed.json"
+            both = run(both_path, stdout=closed_pipe, stderr=subprocess.STDOUT)
+            published = both_path.stat()
+            both_verify = run(both_path, "--verify-existing", stdout=closed_pipe, stderr=subprocess.STDOUT)
+        self.assertEqual(both_path.read_bytes(), reference.read_bytes())
+        self.assertEqual((both_path.stat().st_ino, both_path.stat().st_mtime_ns),
+                         (published.st_ino, published.st_mtime_ns))
+        self.assertEqual((both.returncode, both_verify.returncode), (3, 3))
+        self.assertEqual(lost_verify.returncode, 3)
         self.assertEqual(path.read_bytes(), reference.read_bytes())
         self.assertEqual(lost.returncode, 3, lost.stderr)
         before = path.stat()
