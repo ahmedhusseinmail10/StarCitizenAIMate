@@ -62,7 +62,11 @@ class Sequence:
              chevrons, rivals, seek=False):
         if seek:
             self.reset("explicit_seek")
-        self.at(source,profile,t)
+        try:
+            self.at(source,profile,t)
+        except (TypeError, OverflowError):
+            self.invalidate("bad_time")
+            raise
         try:
             require(type(ordinal) is int and type(frame) is int and min(ordinal,frame)>=0,
                     "invalid index")

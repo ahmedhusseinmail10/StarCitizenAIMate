@@ -97,6 +97,12 @@ class SequenceTests(unittest.TestCase):
         self.seq.stop()
         self.assert_invalid_at_pause(epoch,"stop")
 
+    def test_nonnumeric_time_at_frozen_timestamp(self):
+        epoch = self.prime_diagnostic()
+        with self.assertRaises(TypeError):
+            self.event(2, 3, t="paused")
+        self.assert_invalid_at_pause(epoch, "bad_time")
+
     def check_failure_at_pause(self, stage):
         from contextlib import nullcontext
         epoch = self.prime_diagnostic()

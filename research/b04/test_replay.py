@@ -340,31 +340,67 @@ class AuditTests(unittest.TestCase):
 
 
 class ProvenanceTests(unittest.TestCase):
-    def exercise_mutation(self, change):
-        with tempfile.TemporaryDirectory(dir=run_record.ROOT) as directory:
+    def populate(self, root):
+        for sub in ("fixtures", "results", "evidence", "knowledge"):
+            (root / sub).mkdir()
+        for name in (*run_record.SOURCE_FILES, *run_record.FIXTURE_FILES,
+                     "results/run-record.json", "results/timeline.jsonl",
+                     "results/timeline.html", "results/scores.json"):
+            (root / name).write_text("initial")
+
+    def test_preexisting_extras_rejected_before_hash_or_run(self):
+        for name in ("unlisted.py", "unlisted.md", "knowledge/unlisted.json",
+                     "fixtures/frame-12.png", "evidence/unlisted.txt"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                self.populate(root)
+                (root / name).write_text("synthetic sentinel")
+                with patch.object(run_record, "digests") as hashes, patch("builtins.print") as output:
+                    with self.assertRaisesRegex(ValueError, "^research inventory membership mismatch$"):
+                        run_record.main(root, lambda *args: self.fail("unexpected child"))
+                hashes.assert_not_called()
+                output.assert_not_called()
+                self.assertFalse((root / "results/run-record.json").exists())
+
+    def test_generator_extra_or_missing_frame_stops_before_fixture_hashes(self):
+        for extra in (True, False):
+            with self.subTest(extra=extra), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                self.populate(root)
+                def generate(name):
+                    self.assertEqual(name, "make_fixtures.py")
+                    if extra:
+                        (root / "fixtures/frame-12.png").write_text("synthetic sentinel")
+                    else:
+                        (root / "fixtures/frame-11.png").unlink()
+                with patch.object(run_record, "digests", wraps=run_record.digests) as hashes:
+                    with self.assertRaisesRegex(ValueError, "^research inventory membership mismatch$"):
+                        run_record.main(root, generate)
+                hashes.assert_called_once_with(root, [root / p for p in run_record.SOURCE_FILES])
+                self.assertFalse((root / "results/run-record.json").exists())
+
+    def exercise_mutation(self, change, error="changed during run"):
+        with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for sub in ("fixtures","results","evidence","knowledge"):
-                (root/sub).mkdir()
-            for name in ("driver.py","fixtures/manifest.json","fixtures/frame-00.png",
-                         "evidence/fixture-oracle.json","knowledge/profile.json","results/run-record.json",
-                         "results/timeline.jsonl","results/timeline.html","results/scores.json"):
-                (root/name).write_text("initial")
+            self.populate(root)
             def runner(*args):
                 if args[0] == "-m":
                     change(root)
                 return "synthetic stage double"
-            with self.assertRaisesRegex(ValueError,"changed during run"):
+            with self.assertRaisesRegex(ValueError,error):
                 run_record.main(root,runner)
             self.assertFalse((root/"results/run-record.json").exists())
 
     def test_source_edit_aborts_publication(self):
-        self.exercise_mutation(lambda root:(root/"driver.py").write_text("different"))
+        self.exercise_mutation(lambda root:(root/"replay.py").write_text("different"))
 
     def test_new_source_aborts_publication(self):
-        self.exercise_mutation(lambda root:(root/"added.py").write_text("new"))
+        self.exercise_mutation(lambda root:(root/"added.py").write_text("new"),
+                               "^research inventory membership mismatch$")
 
     def test_removed_profile_aborts_publication(self):
-        self.exercise_mutation(lambda root:(root/"knowledge/profile.json").unlink())
+        self.exercise_mutation(lambda root:(root/"knowledge/fixture-v2.json").unlink(),
+                               "^research inventory membership mismatch$")
 
     def test_fixture_edit_aborts_publication(self):
         self.exercise_mutation(lambda root:(root/"fixtures/frame-00.png").write_text("changed"))

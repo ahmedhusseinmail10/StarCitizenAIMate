@@ -3,12 +3,43 @@ import hashlib
 import json
 import platform
 import re
+import stat
 import subprocess
 import sys
 from pathlib import Path
 import PIL
 
 ROOT = Path(__file__).resolve().parent
+
+
+SOURCE_FILES = (
+    ".gitignore", "README.md", "audit_sources.py", "evaluate.py", "make_fixtures.py",
+    "replay.py", "run_record.py", "test_replay.py", "knowledge/fixture-v2.json",
+)
+FIXTURE_FILES = (
+    *(f"fixtures/frame-{i:02d}.png" for i in range(12)),
+    "fixtures/manifest.json", "evidence/fixture-oracle.json",
+)
+
+
+def check_members(root, *, complete):
+    """Check names and entry types before any inventory content reads."""
+    directories = {"knowledge", "fixtures", "evidence", "results"}
+    for folder in ("", "knowledge", "fixtures", "evidence"):
+        parent = root / folder
+        source = {Path(p).name for p in SOURCE_FILES if Path(p).parent == Path(folder)}
+        fixtures = {Path(p).name for p in FIXTURE_FILES if Path(p).parent == Path(folder)}
+        subdirs = directories if not folder else set()
+        required = source | subdirs
+        allowed = required | fixtures
+        entries = {entry.name: entry for entry in parent.iterdir()}
+        if entries.keys() - allowed or (required | (fixtures if complete else set())) - entries.keys():
+            raise ValueError("research inventory membership mismatch")
+        for name, entry in entries.items():
+            info = entry.lstat()
+            check_type = stat.S_ISDIR if name in subdirs else stat.S_ISREG
+            if not check_type(info.st_mode) or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                raise ValueError("unexpected research inventory entry type")
 
 
 def run(*arguments):
@@ -19,17 +50,6 @@ def run(*arguments):
 def digests(root, paths):
     return {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
             for p in sorted(paths)}
-
-
-def source_snapshot(root):
-    paths = [*root.glob("*.py"), *root.glob("*.md"), *(root/"knowledge").glob("*.json")]
-    return digests(root, paths)
-
-
-def generated_snapshot(root):
-    paths = [*(root/"fixtures").glob("frame-*.png"), root/"fixtures/manifest.json",
-             root/"evidence/fixture-oracle.json"]
-    return digests(root, paths)
 
 
 def require_match(before, after, label):
@@ -45,9 +65,12 @@ def main(root=ROOT, runner=run):
     record_path = root/"results/run-record.json"
     # Outputs are regenerated in place. A failed run must not retain a success record.
     record_path.unlink(missing_ok=True)
-    inputs = source_snapshot(root)
+    check_members(root, complete=False)
+    inputs = digests(root, [root / name for name in SOURCE_FILES])
     runner("make_fixtures.py")
-    fixture_inputs = generated_snapshot(root)
+    check_members(root, complete=True)
+    fixture_paths = [root / name for name in FIXTURE_FILES]
+    fixture_inputs = digests(root, fixture_paths)
     runner("replay.py")
     timeline = digests(root, [root/"results/timeline.jsonl",root/"results/timeline.html"])
     runner("evaluate.py")
@@ -57,6 +80,7 @@ def main(root=ROOT, runner=run):
     except subprocess.CalledProcessError as error:
         print(error.stdout)
         raise
+    check_members(root, complete=True)
     log = re.sub(r"(?m)^(Ran \d+ tests?) in [\d.]+s$",r"\1",log)
     log_path = root/"results/tests.txt"
     log_path.write_text(log,encoding="utf-8")
@@ -68,9 +92,9 @@ def main(root=ROOT, runner=run):
     path = root/"results/replay-sha256.txt"
     path.write_text(checksum,encoding="utf-8")
     record["outputs"].update(digests(root,[path]))
-    require_match(fixture_inputs, generated_snapshot(root), "generated fixtures")
+    require_match(fixture_inputs, digests(root, fixture_paths), "generated fixtures")
     require_match(outputs, digests(root,[root/name for name in outputs]), "outputs")
-    after = source_snapshot(root)
+    after = digests(root, [root / name for name in SOURCE_FILES])
     require_match(inputs, after, "source inventory")
     record["inputs_after"] = after
     path = record_path.with_suffix(".tmp")
