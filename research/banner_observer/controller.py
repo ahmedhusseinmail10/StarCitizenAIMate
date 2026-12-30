@@ -54,8 +54,28 @@ class Observer:
             self.thread = threading.Thread(target=self._run, name="foreground observer")
             self.timer = threading.Timer(self.duration_ns / 1e9, self._timeout)
             self.timer.daemon = True
-            self.timer.start()
-            self.thread.start()
+            try:
+                self.timer.start()
+                self.thread.start()
+                return
+            except Exception as exc:
+                self._retire("startup_failure")
+                self.timer.cancel()
+                failure = exc
+        # A timer already entering its callback needs the retirement lock to exit.
+        # If a supervisor actually started, its own finally block owns teardown.
+        if self.thread.ident is None:
+            timer_closed = False
+            try:
+                if self.timer.ident is not None:
+                    self.timer.join()
+                timer_closed = not self.timer.is_alive()
+            except Exception:
+                self.teardown_failed = True
+            finally:
+                self.reap_ms = (time.perf_counter_ns()-self.retired_at)/1e6
+                self.reaped = timer_closed
+        raise failure
 
     def _timeout(self):
         with self.lock:
@@ -74,9 +94,9 @@ class Observer:
             self._retire("stopped")
 
     def wait(self, seconds):
-        if self.thread:
+        if self.thread and self.thread.ident is not None:
             self.thread.join(seconds)
-        return self.reaped and not self.thread.is_alive()
+        return self.reaped and (self.thread is None or not self.thread.is_alive())
 
     @property
     def rows(self):

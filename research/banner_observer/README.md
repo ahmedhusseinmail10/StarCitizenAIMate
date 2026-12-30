@@ -36,11 +36,14 @@ The worker blocks on initial stdin before helper work, is assigned to a fresh no
 
 ## Generated checks
 
+If timer or supervisor thread startup raises, `start()` propagates the exception and retires with `startup_failure`. With no supervisor started, the caller cancels the timer and joins it if started. A true `wait(0)` then confirms startup resources were released. The failed session cannot restart.
+
 From the research worktree, with the existing 64-bit Windows environment:
 
 ```powershell
 & $python -I -B research/banner_observer/test_observer.py $reader
 & $python -I -B research/banner_observer/test_deadline.py
+& $python -I -B research/banner_observer/test_startup.py
 ```
 
 `$reader` is the inspected local `scripts/prompt_ocr.py`. Tests include static native/import checks, generated qualification results, simulated transitions and operator Stop, deadlines, actual sleeping child processes in capture/OCR/retry, helper exit, malformed QPC, viewport and stale results, and successive-sample gaps. The actual scoped OCR helper reads a generated blank BMP through the contained worker. Its capture grant uses a generated image and checks the original executable is pinned at grant time. The live capture executable is never launched by these tests. Further independent review and a separately authorized native focus/Stop validation are required before a live observation trial.
