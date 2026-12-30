@@ -97,7 +97,7 @@ def trial(reader, seconds):
     print(f"rows={len(rows)}")
     for row in rows:
         print(json.dumps(row, allow_nan=False))
-    if session.status in ("worker_or_boundary_failure", "stale") or not rows:
+    if session.status in ("supervisor_interrupted", "worker_or_boundary_failure", "stale") or not rows:
         return 2
     return 0
 

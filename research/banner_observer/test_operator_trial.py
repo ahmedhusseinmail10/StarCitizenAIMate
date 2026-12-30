@@ -80,10 +80,13 @@ class OperatorTests(unittest.TestCase):
         out = Terminal()
         target = fixtures.FakeForeground()
         samples = starts = 0
+        session = None
 
         def snapshot():
             nonlocal samples
             samples += 1
+            if mode == "supervisor_interrupt" or (mode == "interrupt_after_row" and session.rows):
+                raise KeyboardInterrupt("generated supervisor interruption")
             if mode == "setup_failure":
                 raise OSError("generated setup error")
             if mode == "escape":
@@ -113,8 +116,10 @@ class OperatorTests(unittest.TestCase):
 
         focus = SimpleNamespace(snapshot=snapshot, close=close)
         def short_session(reader, interval, *, selection_s):
+            nonlocal session
             self.assertEqual((interval, selection_s), (int(choice), 10))
-            return controller.Observer(reader, seconds, selection_s=seconds)
+            session = controller.Observer(reader, seconds, selection_s=seconds)
+            return session
 
         with redirect_stdout(out), patch.object(sys, "stdin", Terminal(choice+"\n"+response+"\n")), \
                 patch.object(sys, "argv", ["operator_trial.py"]), patch.object(console, "Observer", short_session), \
@@ -130,6 +135,18 @@ class OperatorTests(unittest.TestCase):
         self.assertIn("Cancelled before start", out)
         for choice in ("", "61", "-1"):
             self.assertEqual(self.run_console("cancel", choice=choice)[2:], (0, 0))
+
+    def test_supervisor_interrupt_reports_failure_even_with_history(self):
+        for mode, expected_count in (("supervisor_interrupt", 0), ("interrupt_after_row", 1)):
+            with self.subTest(mode=mode), patch.object(threading, "excepthook") as escaped, \
+                    patch.object(controller, "Job", wraps=controller.Job) as jobs:
+                code, out, starts, _ = self.run_console(mode)
+                self.assertEqual((starts, jobs.call_count), (expected_count, expected_count))
+                self.assertIn(f"rows={expected_count}\n", out)
+                self.assertIn("controller_wait=confirmed", out)
+                self.assertIn("retired: supervisor_interrupted", out)
+                self.assertEqual(code, 2)
+                escaped.assert_not_called()
 
     def test_noninteractive_or_arguments_rejected_before_prompt(self):
         for args, stream in ((["entry", "--helper=elsewhere"], Terminal()), (["entry"], StringIO())):

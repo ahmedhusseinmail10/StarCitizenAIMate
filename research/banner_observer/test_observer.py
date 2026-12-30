@@ -434,6 +434,40 @@ class Trials(unittest.TestCase):
             f.physical_client_size(42)
         self.assertEqual((state.context, state.reads), (71, []))
 
+    def test_first_interrupt_at_dpi_cleanup_entry(self):
+        f = self.qualified_window()
+        state = self.dpi_double(f)
+        measure = f.physical_client_size.__code__
+        tree = ast.parse((HERE / "windows.py").read_text())
+        method = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == measure.co_name)
+        line = next(n.finalbody[0].lineno for n in ast.walk(method) if isinstance(n, ast.Try) and n.finalbody)
+        def interrupt(frame, event, arg):
+            if frame.f_code is measure and event == "line" and frame.f_lineno == line:
+                raise KeyboardInterrupt("first interrupt at cleanup entry")
+            return interrupt
+        original = sys.gettrace()
+        try:
+            sys.settrace(interrupt)
+            with self.assertRaisesRegex(KeyboardInterrupt, "first interrupt at cleanup entry"):
+                f.physical_client_size(42)
+        finally:
+            sys.settrace(original)
+        self.assertEqual((state.reads, state.context), ([-4], 71))
+
+    def test_rejected_restore_token_never_used(self):
+        f = self.qualified_window()
+        state = self.dpi_double(f)
+        switch = f.set_dpi
+        requests = []
+        def wrong_token(value):
+            requests.append(value)
+            old = switch(value)
+            return 99 if value == -4 else old
+        f.set_dpi = wrong_token
+        with self.assertRaises(OSError):
+            f.physical_client_size(42)
+        self.assertEqual((requests, state.context, state.reads), ([-4, 71], 71, []))
+
     def test_dpi_or_geometry_failure_yields_no_size(self):
         f = self.qualified_window()
         for fault in ("initial", "enter", "verify_entry", "rect_failed", "empty", "bad_origin", "interrupt",

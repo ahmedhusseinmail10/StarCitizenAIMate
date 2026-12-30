@@ -295,6 +295,9 @@ class Observer:
                     return
                 proc.stdin.write(initial)
             self._loop(proc, focus, target)
+        except KeyboardInterrupt:
+            with self.lock:
+                self._retire("supervisor_interrupted")
         except InterruptedError:
             with self.lock:
                 self._retire("focus_or_operator_stop")
