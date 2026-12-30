@@ -71,6 +71,8 @@ class Window:
             ttk.Entry(panel,textvariable=v,width=43).pack(fill="x")
             self.entries[key]=v
         ttk.Label(panel,text=f"{frame_id}   {row['task']}   |   {row['split']}").pack(anchor="w")
+        self.draft_status=tk.StringVar(value="New observation")
+        ttk.Label(panel,textvariable=self.draft_status,font="TkHeadingFont").pack(anchor="w")
         entry("role","Box role (use name and marker for a pair)")
         self.boxlist=tk.Listbox(panel,height=4,width=42,exportselection=False)
         self.boxlist.pack(fill="x",pady=4)
@@ -100,12 +102,32 @@ class Window:
         self.c.bind("<ButtonPress-1>",self.begin)
         self.c.bind("<B1-Motion>",self.move)
         self.c.bind("<ButtonRelease-1>",self.end)
-        self.clean=self.draft()
+        self.clean=self.last_draft=self.draft()
+        self.clean_status="New observation"
+        self.clean_feedback=""
+        for variable in (self.cat,*self.entries.values()):
+            variable.trace_add("write",self.draft_changed)
         root.protocol("WM_DELETE_WINDOW",self.close)
 
     def draft(self):
         return (self.cat.get(),tuple(v.get() for v in self.entries.values()),
                 tuple((o["role"],tuple(o["box"])) for o in self.objects))
+
+    def draft_changed(self,*_trace_args):
+        current=self.draft()
+        if current==self.last_draft:
+            return
+        self.last_draft=current
+        dirty=current!=self.clean
+        self.draft_status.set("Unsaved changes" if dirty else self.clean_status)
+        self.msg.set("" if dirty else self.clean_feedback)
+
+    def mark_saved(self,revision,feedback):
+        self.clean=self.last_draft=self.draft()
+        self.clean_status=f"Saved revision {revision}"
+        self.clean_feedback=feedback
+        self.draft_status.set(self.clean_status)
+        self.msg.set(feedback)
 
     def may_discard(self):
         if self.draft()==self.clean and self.start is None:
@@ -162,6 +184,7 @@ class Window:
             box=self.view.box(self.start,(e.x,e.y))
             if box:
                 self.objects.append(dict(role=self.entries["role"].get().strip(),box=box))
+                self.draft_changed()
                 self.msg.set(f"Box {len(self.objects)} added.")
             self.refresh()
 
@@ -178,6 +201,7 @@ class Window:
             self.entries["focus"].set("")
             if "name_object" in self.entries:
                 self.entries["name_object"].set("")
+            self.draft_changed()
             self.msg.set("Boxes renumbered. Check references in your evidence.")
             self.refresh()
 
@@ -191,14 +215,18 @@ class Window:
             form.update(category=self.cat.get(),objects=list(self.objects))
             saved=desk.observe(self.ledger,self.actor,self.row,self.selection,self.prior,form)
         except (ValueError,OSError) as exc:
-            self.msg.set(str(exc))
+            self.msg.set(f"Save failed: {exc}")
             return
-        self.clean=self.draft()
         self.prior=saved["sha256"]
-        self.msg.set(f"Receipt {saved['event']['number']} | {self.prior[:12]}")
+        revision=saved["event"]["number"]
+        self.mark_saved(revision,f"Receipt {revision} | {self.prior[:12]}")
 
     def reopen(self):
-        w=desk.latest(self.ledger.history(),self.actor,self.row["id"])
+        try:
+            w=desk.latest(self.ledger.history(),self.actor,self.row["id"])
+        except (ValueError,OSError) as exc:
+            self.msg.set(f"Reopen failed: {exc}")
+            return
         if not w:
             self.msg.set("You have no saved observation for this frame.")
             return
@@ -211,8 +239,8 @@ class Window:
             v.set("" if form.get(k) is None else str(form[k]))
         self.objects=list(form["objects"])
         self.refresh()
-        self.clean=self.draft()
-        self.msg.set(f"Opened your revision {w['event']['number']}.")
+        revision=w["event"]["number"]
+        self.mark_saved(revision,f"Opened your revision {revision}.")
 
 
 def launch(ledger,row,actor):

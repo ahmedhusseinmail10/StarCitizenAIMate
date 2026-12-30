@@ -4,7 +4,7 @@ This Windows research package exercises reviewer and custodian workflows using g
 
 ## Run
 
-Run from this directory with 64-bit Windows CPython 3.12, Pillow and Tkinter. Use a local Windows temp directory with a canonical drive path and ordinary ASCII path components. The full suite uses a desktop for two live Tk tests and a filesystem supporting hard links and junctions. Tested with Python 3.12.10 and Pillow 13.0.0.
+Run from this directory with 64-bit Windows CPython 3.12, Pillow and Tkinter. Use a local Windows temp directory with a canonical drive path and ordinary ASCII path components. The full suite uses a desktop for six live Tk tests and a filesystem supporting hard links and junctions. Tested with Python 3.12.10 and Pillow 13.0.0.
 
 ```powershell
 python -I -B test_v2.py
@@ -20,7 +20,7 @@ The first viewer command opens a geometric practice frame. The last two commands
 
 Enter a role and drag a box. Coordinates refer to half-open boxes in the native image, including after resize or zoom. For an apparent B01 pairing, number distinct name and marker objects, transcribe the visible name and range, and record the alternative markers considered. Ownership remains unresolved. B04 supports unknown and conflict alongside panel categories. Both forms record visible evidence, uncertainty and prior exposure.
 
-Reopen retrieves the named reviewer's last saved revision. Close and Reopen prompt before discarding a dirty draft. Save records a receipt for a particular revision. **In v2.1 the displayed receipt can remain visible after further edits.** Saving again and reopening the revision establishes which form was recorded.
+Reopen retrieves the named reviewer's last saved revision. Close and Reopen prompt before discarding a dirty draft. Save records a receipt for a particular revision. The viewer shows `Unsaved changes` when text, category or boxes differ from the clean draft. It clears the previous receipt on edit. Reverting the entire draft restores its clean status. A successful save shows the revision and receipt. Confirmed reopen restores the saved revision; Cancel preserves the draft. Save and reopen report validation and I/O failures. Structurally damaged ledger entries can raise `KeyError` or `TypeError` outside that feedback.
 
 Within a generated session, the custodian's intake, prepare, release, context and compare commands use only session-local state. The tests exercise these parsers in process. Assignment consumption requires the packet digest, reviewer ID, lane and one-based slot. Each process gets a new session, so a digest from an earlier invocation cannot reopen an old assignment. Context remains a separate attributed statement bound to a specific observation, subject and revision. Corrections carry the prior receipt. Conflicting answers remain separate by reviewer.
 
@@ -35,4 +35,4 @@ Within a generated session, the custodian's intake, prepare, release, context an
 
 The extraction retains the v2.1 review forms, assignment and custodian logic, local I/O boundary and synthetic regression cases. It replaces the installed release layout, machine paths, real archive dates and digest exclusions, catalog pin and historical selections with a generated session policy. It uses its own packet version. It includes no supplied catalog, input/context template, release or parent manifest, validation report or log, original fixture, recording, derived image, populated inbox, ledger, receipt or assignment. Example requests and answers are built in code. The Windows publication and handle semantics have no POSIX implementation here.
 
-The package tests field and byte consistency. It does not establish clip-to-frame extraction provenance, frame timing, reviewer independence, human accuracy, access control between users of a shared account, or performance on real recordings. No evaluation or production integration is included. The later receipt-display change is outside this v2.1 extraction.
+The package tests field and byte consistency. It does not establish clip-to-frame extraction provenance, frame timing, reviewer independence, human accuracy, access control between users of a shared account, or performance on real recordings. No evaluation or production integration is included. The viewer includes the v2.2 draft-status change and its four live Tk regressions. Extraction provenance and reviewer independence require independently controlled records and custody.

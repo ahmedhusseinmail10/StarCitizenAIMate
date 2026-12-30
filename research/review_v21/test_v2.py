@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tkinter as tk
+from tkinter import ttk
 import unittest
 from unittest.mock import patch
 from PIL import Image
@@ -385,6 +386,136 @@ class Contracts(SessionCases):
             self.assertEqual(crop.box((30,40),(0,0)),[3840-cw,2160-ch,3870-cw,2200-ch])
 
 class WindowTests(SessionCases):
+    def open_window(self, frame="practice-b01"):
+        self.ledger=d.answer_ledger("SYNTHETIC","development")
+        self.root=tk.Tk()
+        self.addCleanup(self.root.destroy)
+        self.win=Window(self.root,self.ledger,d.builtin(frame),"SYNTHETIC")
+        self.root.update()
+        self.status=self.win.draft_status.get
+        self.detail=self.win.msg.get
+        self.assertEqual(self.status(),"New observation")
+        return self.win
+
+    def baseline(self):
+        w=self.win
+        w.cat.set("unknown")
+        for key in ("evidence","uncertainty","exposure"):
+            w.entries[key].set("synthetic")
+        w.save()
+        self.assertTrue(self.status().startswith("Saved revision "))
+        self.assertTrue(self.detail().startswith("Receipt "))
+        return self.status(),self.detail()
+
+    def draw_box(self):
+        w=self.win
+        for event,x,y in [("<ButtonPress-1>",100,80),("<B1-Motion>",240,150),
+                          ("<ButtonRelease-1>",240,150)]:
+            u,v=w.view.display(x,y)
+            w.c.event_generate(event,x=round(u),y=round(v))
+        self.root.update()
+
+    def test_text_category_and_full_revert_without_save(self):
+        w=self.open_window()
+        w.entries["role"].set("marker")
+        self.assertEqual(self.status(),"Unsaved changes")
+        w.entries["role"].set("")
+        self.assertEqual((self.status(),self.detail()),("New observation",""))
+        saved=self.baseline()
+        panel=w.boxlist.master
+        widgets={str(e.cget("textvariable")):e for e in panel.winfo_children() if isinstance(e,ttk.Entry)}
+        for key,var in w.entries.items():
+            with self.subTest(field=key):
+                before=var.get()
+                entry=widgets[str(var)]
+                entry.insert("end","x")
+                self.assertEqual(self.status(),"Unsaved changes")
+                self.assertNotIn("Receipt",self.detail())
+                entry.delete(len(before),"end")
+                self.assertEqual((self.status(),self.detail()),saved)
+        combo=next(e for e in panel.winfo_children() if isinstance(e,ttk.Combobox))
+        combo.set("conflict")
+        w.entries["evidence"].set("changed")
+        combo.set("unknown")
+        self.assertEqual(self.status(),"Unsaved changes")
+        w.entries["evidence"].set("synthetic")
+        self.assertEqual((self.status(),self.detail()),saved)
+
+    def test_box_only_edit_revert_and_view_operations(self):
+        w=self.open_window("practice-b04")
+        w.entries["role"].set("cue")
+        saved=self.baseline()
+        self.draw_box()
+        self.assertEqual((self.status(),self.detail()),("Unsaved changes","Box 1 added."))
+        self.root.geometry("810x620")
+        self.root.update()
+        w.fit()
+        self.assertEqual(self.status(),"Unsaved changes")
+        w.boxlist.selection_set(0)
+        w.remove()
+        self.assertEqual(self.status(),saved[0])
+        self.assertEqual(w.objects,[])
+        self.draw_box()
+        w.save()
+        self.assertTrue(self.detail().startswith("Receipt "))
+        w.boxlist.selection_set(0)
+        w.remove()
+        self.assertEqual(self.status(),"Unsaved changes")
+        self.assertIn("renumbered",self.detail())
+
+    def test_failed_save_no_op_and_successful_retry(self):
+        w=self.open_window()
+        saved=self.baseline()
+        prior=w.prior
+        before=self.ledger.history()
+        w.entries["evidence"].set("")
+        w.save()
+        self.assertEqual(self.status(),"Unsaved changes")
+        self.assertTrue(self.detail().startswith("Save failed:"))
+        error=self.detail()
+        w.entries["evidence"].set("")
+        self.assertEqual(self.detail(),error)
+        self.assertEqual(w.prior,prior)
+        w.entries["evidence"].set("synthetic")
+        self.assertEqual((self.status(),self.detail()),saved)
+        w.entries["evidence"].set("revised")
+        with patch.object(d.os,"rename",side_effect=OSError("fixture publication failure")):
+            w.save()
+        self.assertEqual(self.status(),"Unsaved changes")
+        self.assertIn("fixture publication failure",self.detail())
+        self.assertEqual(self.ledger.history(),before)
+        w.save()
+        self.assertNotEqual(w.prior,prior)
+        self.assertTrue(self.status().startswith("Saved revision "))
+        self.assertTrue(self.detail().startswith("Receipt "))
+        self.assertEqual(len(self.ledger.history()),len(before)+1)
+
+    def test_cancel_reopen_error_and_confirmed_reopen(self):
+        w=self.open_window()
+        saved=self.baseline()
+        w.entries["evidence"].set("keep my edit")
+        with patch.object(self.ledger,"history",side_effect=OSError("fixture read failure")):
+            w.reopen()
+        self.assertEqual((self.status(),self.detail()),("Unsaved changes","Reopen failed: fixture read failure"))
+        before=w.draft()
+        with patch("screen.messagebox.askokcancel",return_value=False) as prompt:
+            w.reopen()
+            self.root.tk.call(self.root.protocol("WM_DELETE_WINDOW"))
+            self.assertEqual(prompt.call_count,2)
+        self.assertEqual(w.draft(),before)
+        self.assertEqual(self.status(),"Unsaved changes")
+        self.assertNotIn("Receipt",self.detail())
+        with patch("screen.messagebox.askokcancel",return_value=True):
+            w.reopen()
+        self.assertEqual(self.status(),saved[0])
+        opened=self.detail()
+        self.assertTrue(opened.startswith("Opened your revision "))
+        w.cat.set("conflict")
+        self.assertEqual((self.status(),self.detail()),("Unsaved changes",""))
+        w.cat.set("unknown")
+        self.assertEqual((self.status(),self.detail()),(saved[0],opened))
+        self.assertEqual(w.entries["evidence"].get(),"synthetic")
+
     def test_live_box_resize_reopen_and_close_preserve_dirty_draft(self):
         r=self.fixture()
         f=r["frames"][0]
