@@ -1,0 +1,18 @@
+{
+  "id": "fixture-v2",
+  "review": "Artificial isolated token and instance-tag contract only",
+  "panel_border": 160,
+  "panel_width": 18,
+  "panel_height": 14,
+  "anchor": 80,
+  "anchor_offset": [
+    2,
+    2
+  ],
+  "target_token": 240,
+  "token_offset": [
+    7,
+    6
+  ],
+  "ttl_ms": 400
+}
