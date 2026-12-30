@@ -36,12 +36,14 @@ def token(value):
 
 
 def validate(r):
-    require(type(r) is dict and type(r.get("pixels_verified")) is bool, "invalid record")
+    require(type(r) is dict and all(type(k) is str for k in r)
+            and type(r.get("pixels_verified")) is bool, "invalid record")
     verified = r["pixels_verified"]
     require(set(r) == FIELDS | ({"size"} if verified else set()), "unexpected record fields")
     require(all(type(r[k]) is str and re.fullmatch("[0-9a-f]{64}", r[k]) for k in DIGESTS),
             "invalid digest")
-    require(r["lane"] == "generated" and token(r["session"]) and r["mode"] in ("sequence", "still"),
+    require(type(r["lane"]) is str and r["lane"] == "generated" and token(r["session"])
+            and type(r["mode"]) is str and r["mode"] in ("sequence", "still"),
             "unsupported stream")
     for k in ("index", "epoch", "segment", "source_ms", "available_ms"):
         require(type(r[k]) is int and 0 <= r[k] < 2**63, "invalid number")
@@ -66,6 +68,7 @@ class Memory:
         self._epoch = 1
         self._stopped = False
         self._heads = {}
+        self._citations = {}
         self._watch = "off"
 
     def _append(self, kind, **data):
@@ -88,6 +91,18 @@ class Memory:
                     "repeated or out-of-order frame")
             gap = r["index"] != prev["index"] + 1 or r["source_ms"] - prev["source_ms"] > 1200
             require(r["gap"] == gap and r["segment"] == prev["segment"] + int(gap), "gap mismatch")
+        # The stream binding is invariant across resets, so index identifies
+        # the manifest entry within this memory. OCR outcomes belong to attempts.
+        citation = (r["declared_png_sha256"], r["declared_rgb_sha256"], r["source_ms"], r["available_ms"])
+        size = tuple(r["size"]) if r["pixels_verified"] else None
+        prior = self._citations.get(r["index"])
+        if prior is not None:
+            prior_citation, prior_size = prior
+            require(prior_citation == citation, "conflicting frame citation")
+            require(size is None or prior_size is None or size == prior_size, "conflicting verified size")
+            if size is None:
+                size = prior_size
+        self._citations[r["index"]] = citation, size
         self._binding, self._last = binding, r
         return self._append("observation", record=r)
 
@@ -108,7 +123,7 @@ class Memory:
         return revision
 
     def set_watch(self, value):
-        require(not self._stopped and value in ("off", "shared_mission", "party_invitation"),
+        require(not self._stopped and type(value) is str and value in ("off", "shared_mission", "party_invitation"),
                 "invalid simulated watch")
         self._watch = value
         return self._append("simulated_setting", watch=value)

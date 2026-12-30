@@ -1,4 +1,5 @@
 import json
+from collections import UserString
 from pathlib import Path
 import sys
 import tempfile
@@ -109,6 +110,68 @@ class Tests(unittest.TestCase):
             record = self.m.snapshot()["events"][0]["record"]
             self.assertEqual((record["state"], record["reason"], record["classifier_attempted"]),
                              ("failure", "file", False))
+
+    def test_mutable_watch_and_snapshot(self):
+        self.m.set_watch("shared_mission")
+        expected = self.m.snapshot()
+        watch = UserString("party_invitation")
+        try:
+            self.m.set_watch(watch)
+        except ValueError:
+            pass
+        else:
+            watch.data = "edited-by-caller"
+            self.assertEqual(self.m.snapshot()["events"][-1]["watch"], "party_invitation")
+            self.fail("mutable watch accepted")
+        snapshot = self.m.snapshot()
+        snapshot["simulated_watch"] = "off"
+        snapshot["events"][0]["watch"] = "off"
+        self.assertEqual(self.m.snapshot(), expected)
+
+    def test_json_boundary_rejects_non_plain_strings(self):
+        for key, value in (("lane", "generated"), ("mode", "sequence")):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                Memory().record(row(**{key: UserString(value)}))
+        supplied = row()
+        supplied[UserString("index")] = supplied.pop("index")
+        with self.assertRaises(ValueError):
+            self.m.record(supplied)
+        self.assertEqual(json.loads(json.dumps(self.m.snapshot())), self.m.snapshot())
+
+    def test_cross_epoch_citation_consistency_and_recovery(self):
+        for change in (dict(declared_png_sha256="a"*64), dict(declared_rgb_sha256="b"*64),
+                       dict(source_ms=1, available_ms=2), dict(available_ms=2), dict(size=[3840, 2160])):
+            with self.subTest(change=change):
+                journal = Memory()
+                journal.record(row())
+                journal.reset()
+                before = journal.snapshot()
+                with self.assertRaises(ValueError):
+                    journal.record(row(epoch=2, **change))
+                self.assertEqual(journal.snapshot(), before)
+                journal.record(row(epoch=2, state="failure", reason="ocr"))
+                self.assertEqual(journal.snapshot()["events"][:-1], before["events"])
+        journal = Memory()
+        unavailable = row(state="failure", reason="file", pixels_verified=False, classifier_attempted=False)
+        del unavailable["size"]
+        journal.record(unavailable)
+        journal.reset()
+        journal.record(row(epoch=2))
+        journal.reset()
+        with self.assertRaises(ValueError):
+            journal.record(row(epoch=3, size=[3840, 2160]))
+
+    def test_reset_before_first_row(self):
+        self.m.reset()
+        with self.assertRaises(ValueError):
+            self.m.record(row())
+        self.m.record(row(epoch=2))
+        snapshot = self.m.snapshot()
+        self.assertEqual([(e["kind"], e["epoch"]) for e in snapshot["events"]],
+                         [("reset", 2), ("observation", 2)])
+        for name in ("sender", "party_membership", "unique_offer", "accepted_outcome"):
+            self.assertEqual(snapshot[name], "unknown")
+        self.assertNotIn("action", snapshot)
 
 
 if __name__ == "__main__":
