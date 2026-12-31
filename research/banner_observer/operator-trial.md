@@ -37,4 +37,6 @@ A required observer dependency that fails to import is a setup rejection (exit 2
 
 A `KeyboardInterrupt` in the supervisor's observation work retires an active session as `supervisor_interrupted`. An earlier row remains historical. Confirmed teardown means the supervisor and its resources finished closing; the interrupted observation still exits 2. Unconfirmed teardown takes precedence (exit 3).
 
+`worker_acquisition_unconfirmed=True` means the supervisor cannot account for the worker launch. For example, native creation could precede an interruption before the process handle reaches the controller. The controller can close its own empty job but cannot verify the exit of a process never attached to it. The console reports teardown unconfirmed and exits 3. Defer further trials. The flag alone establishes neither a leak nor a successful reap.
+
 Read `stop_error` alongside `controller_wait`. A Stop exception or a failed job termination during retirement sets `stop_error=True`. The console still calls `wait(2)` and reports its result as `confirmed`, `unconfirmed` or `error` (wait raised). If Stop raised before retirement, the console makes one further Stop request. An error remains visible even if that retry succeeds or the controller confirms shutdown. In that case the overall verdict remains `teardown=UNCONFIRMED` and the console exits 3.

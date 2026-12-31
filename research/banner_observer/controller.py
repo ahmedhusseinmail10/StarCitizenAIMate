@@ -50,6 +50,7 @@ class Observer:
         self.teardown_failed = False
         self.termination_failed = False
         self.startup_unconfirmed = False
+        self.worker_acquisition_unconfirmed = False
         self.host_stop_requested = False
         self.phase = "idle"
 
@@ -284,7 +285,18 @@ class Observer:
                     return
             # Launching this inert bootstrap can block in Windows. Keep Stop's
             # lock free. It cannot start a sample until the separate grant below.
-            proc = _start_worker()
+            self.worker_acquisition_unconfirmed = True
+            try:
+                proc = _start_worker()
+            except OSError as exc:
+                # Popen reports ordinary creation failures synchronously.
+                # An interrupted call gives no such negative receipt.
+                if not isinstance(exc, InterruptedError):
+                    self.worker_acquisition_unconfirmed = False
+                raise
+            finally:
+                if proc is not None:
+                    self.worker_acquisition_unconfirmed = False
             job.attach(proc)
             attached = True
             with self.lock:
@@ -300,7 +312,7 @@ class Observer:
                 self._retire("supervisor_interrupted")
         except InterruptedError:
             with self.lock:
-                self._retire("focus_or_operator_stop")
+                self._retire("supervisor_interrupted" if self.worker_acquisition_unconfirmed else "focus_or_operator_stop")
         except Exception:
             with self.lock:
                 self._retire("worker_or_boundary_failure")
@@ -335,4 +347,5 @@ class Observer:
                 self.teardown_failed = True
             finally:
                 self.reap_ms = (time.perf_counter_ns()-self.retired_at)/1e6
-                self.reaped = empty and not self.teardown_failed and not self.startup_unconfirmed
+                self.reaped = (empty and not self.teardown_failed and not self.startup_unconfirmed
+                               and not self.worker_acquisition_unconfirmed)

@@ -87,6 +87,7 @@ def trial(reader, seconds):
     print(f"teardown={'confirmed' if confirmed else 'UNCONFIRMED'} "
           f"cleanup_error={cleanup_error} stop_error={stop_error} controller_wait={wait_result} "
           f"startup_unconfirmed={session.startup_unconfirmed} "
+          f"worker_acquisition_unconfirmed={session.worker_acquisition_unconfirmed} "
           f"reap_ms={session.reap_ms}", flush=True)
     if not confirmed:
         print("Defer further trials. A blocked native spawn or teardown can keep this host alive.")

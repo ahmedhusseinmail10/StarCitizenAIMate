@@ -9,7 +9,7 @@ import sys
 import threading
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import controller
@@ -23,6 +23,58 @@ class Terminal(StringIO):
 
 
 class OperatorTests(unittest.TestCase):
+    def test_worker_creation_and_handle_acquisition_verdicts(self):
+        # No OS worker. The marker models creation separately from delivery of
+        # a process handle, so an empty job cannot settle the interrupted case.
+        for mode, status, confirmed in (
+                ("interrupted", "supervisor_interrupted", False),
+                ("interrupted_syscall", "supervisor_interrupted", False),
+                ("failed", "worker_or_boundary_failure", True),
+                ("returned", "finished", True),
+                ("attach_interrupted", "supervisor_interrupted", True)):
+            with self.subTest(mode=mode):
+                created = []
+                proc = Mock()
+                proc.poll.return_value = 0
+                job = Mock()
+                job.name = "generated-job"
+                job.active.return_value = 0
+                if mode == "attach_interrupted":
+                    job.attach.side_effect = KeyboardInterrupt
+                def spawn():
+                    if mode == "failed":
+                        raise FileNotFoundError("generated creation failure")
+                    created.append("synthetic worker")
+                    if mode == "interrupted":
+                        raise KeyboardInterrupt("before handle delivery")
+                    if mode == "interrupted_syscall":
+                        raise InterruptedError("before handle delivery")
+                    return proc
+                session = controller.Observer("unused", 3)
+                output = Terminal()
+                with redirect_stdout(output), patch.object(console, "Observer", return_value=session), \
+                        patch.object(controller, "Foreground", fixtures.FakeForeground), \
+                        patch.object(controller, "Job", return_value=job), \
+                        patch.object(controller, "_start_worker", spawn), patch.object(session, "_loop") as loop:
+                    code = console.trial("unused", 3)
+                self.assertEqual(created, [] if mode == "failed" else ["synthetic worker"])
+                self.assertEqual((session.status, session.rows), (status, []))
+                self.assertEqual((session.reaped, session.wait(0), code), (confirmed, confirmed, 2 if confirmed else 3))
+                if mode in ("interrupted", "interrupted_syscall", "failed"):
+                    job.attach.assert_not_called()
+                    proc.kill.assert_not_called()
+                    proc.wait.assert_not_called()
+                    proc.stdin.write.assert_not_called()
+                else:
+                    job.attach.assert_called_once_with(proc)
+                    proc.wait.assert_called_once()
+                    if mode == "attach_interrupted":
+                        proc.kill.assert_called_once()
+                        proc.stdin.write.assert_not_called()
+                self.assertEqual(loop.call_count, int(mode == "returned"))
+                self.assertIn(f"worker_acquisition_unconfirmed={not confirmed}", output.getvalue())
+                self.assertIn("teardown=" + ("confirmed" if confirmed else "UNCONFIRMED"), output.getvalue())
+
     def test_missing_dependency_exits_as_setup_failure(self):
         # -S hides the installed site packages in this fresh interpreter.
         result = subprocess.run([sys.executable, "-I", "-B", "-S", console.__file__],
