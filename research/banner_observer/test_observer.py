@@ -259,7 +259,8 @@ class Trials(unittest.TestCase):
                 release.wait(3)
                 raise OSError("generated spawn failure")
             with self.subTest(reason=reason), patch.object(controller, "Foreground", FakeForeground), \
-                    patch.object(controller, "_start_worker", blocked_spawn):
+                    patch.object(controller, "_start_worker", blocked_spawn), patch.object(controller, "Job") as jobs:
+                jobs.return_value.active.return_value = 0
                 s = controller.Observer(READER, .2 if reason == "deadline" else 3)
                 s.start()
                 try:
@@ -273,7 +274,10 @@ class Trials(unittest.TestCase):
                 finally:
                     release.set()
                     s.wait(2)
-                self.assertTrue(s.reaped)
+                self.assertFalse(s.thread.is_alive())
+                self.assertFalse(s.reaped)
+                self.assertTrue(s.worker_acquisition_unconfirmed)
+                jobs.return_value.attach.assert_not_called()
 
     def test_worker_clock_and_subprocess_boundary(self):
         self.assertEqual(worker.capture_start(b"capture_qpc 2 1000", 1000, 1, 2000000), 2000000)

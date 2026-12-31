@@ -288,12 +288,7 @@ class Observer:
             self.worker_acquisition_unconfirmed = True
             try:
                 proc = _start_worker()
-            except OSError as exc:
-                # Popen reports ordinary creation failures synchronously.
-                # An interrupted call gives no such negative receipt.
-                if not isinstance(exc, InterruptedError):
-                    self.worker_acquisition_unconfirmed = False
-                raise
+                require(proc is not None)
             finally:
                 if proc is not None:
                     self.worker_acquisition_unconfirmed = False
@@ -310,6 +305,10 @@ class Observer:
         except KeyboardInterrupt:
             with self.lock:
                 self._retire("supervisor_interrupted")
+        except SystemExit:
+            with self.lock:
+                self._retire("supervisor_exited")
+            raise
         except InterruptedError:
             with self.lock:
                 self._retire("supervisor_interrupted" if self.worker_acquisition_unconfirmed else "focus_or_operator_stop")

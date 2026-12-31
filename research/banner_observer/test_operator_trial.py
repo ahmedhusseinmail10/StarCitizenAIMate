@@ -29,7 +29,9 @@ class OperatorTests(unittest.TestCase):
         for mode, status, confirmed in (
                 ("interrupted", "supervisor_interrupted", False),
                 ("interrupted_syscall", "supervisor_interrupted", False),
-                ("failed", "worker_or_boundary_failure", True),
+                ("failed", "worker_or_boundary_failure", False),
+                ("no_handle", "worker_or_boundary_failure", False),
+                ("before_call", "worker_or_boundary_failure", True),
                 ("returned", "finished", True),
                 ("attach_interrupted", "supervisor_interrupted", True)):
             with self.subTest(mode=mode):
@@ -45,6 +47,8 @@ class OperatorTests(unittest.TestCase):
                     if mode == "failed":
                         raise FileNotFoundError("generated creation failure")
                     created.append("synthetic worker")
+                    if mode == "no_handle":
+                        return None
                     if mode == "interrupted":
                         raise KeyboardInterrupt("before handle delivery")
                     if mode == "interrupted_syscall":
@@ -54,13 +58,16 @@ class OperatorTests(unittest.TestCase):
                 output = Terminal()
                 with redirect_stdout(output), patch.object(console, "Observer", return_value=session), \
                         patch.object(controller, "Foreground", fixtures.FakeForeground), \
-                        patch.object(controller, "Job", return_value=job), \
-                        patch.object(controller, "_start_worker", spawn), patch.object(session, "_loop") as loop:
+                        patch.object(controller, "Job", return_value=job) as make_job, \
+                        patch.object(controller, "_start_worker", side_effect=spawn) as launch, patch.object(session, "_loop") as loop:
+                    if mode == "before_call":
+                        make_job.side_effect = PermissionError("generated setup failure before launch")
                     code = console.trial("unused", 3)
-                self.assertEqual(created, [] if mode == "failed" else ["synthetic worker"])
+                self.assertEqual(launch.call_count, int(mode != "before_call"))
+                self.assertEqual(created, [] if mode in ("failed", "before_call") else ["synthetic worker"])
                 self.assertEqual((session.status, session.rows), (status, []))
                 self.assertEqual((session.reaped, session.wait(0), code), (confirmed, confirmed, 2 if confirmed else 3))
-                if mode in ("interrupted", "interrupted_syscall", "failed"):
+                if mode in ("interrupted", "interrupted_syscall", "failed", "before_call", "no_handle"):
                     job.attach.assert_not_called()
                     proc.kill.assert_not_called()
                     proc.wait.assert_not_called()
@@ -71,9 +78,53 @@ class OperatorTests(unittest.TestCase):
                     if mode == "attach_interrupted":
                         proc.kill.assert_called_once()
                         proc.stdin.write.assert_not_called()
+                    else:
+                        proc.stdin.write.assert_called_once()
+                        job.terminate.assert_called_once()
                 self.assertEqual(loop.call_count, int(mode == "returned"))
                 self.assertIn(f"worker_acquisition_unconfirmed={not confirmed}", output.getvalue())
                 self.assertIn("teardown=" + ("confirmed" if confirmed else "UNCONFIRMED"), output.getvalue())
+
+    def test_spawn_errors_without_handle_with_and_without_stop(self):
+        for error in (OSError("spawn"), PermissionError("spawn"), TimeoutError("spawn"), SystemExit(17)):
+            for stop in (False, True):
+                with self.subTest(error=type(error).__name__, stop=stop):
+                    session = controller.Observer("unused", 5)
+                    job = Mock()
+                    job.active.return_value = 0
+                    proc = Mock()
+                    created = []
+                    stop_seen = []
+                    def spawn():
+                        created.append(proc)  # Private to the double; never returned.
+                        if stop:
+                            session.host_stop_requested = True
+                            stop_seen.append(session.retired.wait(2))
+                        raise error
+                    out = Terminal()
+                    with redirect_stdout(out), patch.object(console, "Observer", return_value=session), \
+                            patch.object(controller, "Foreground", fixtures.FakeForeground), \
+                            patch.object(controller, "Job", return_value=job), \
+                            patch.object(controller, "_start_worker", spawn), patch.object(session, "_loop") as loop, \
+                            patch.object(threading, "excepthook") as escaped:
+                        code = console.trial("unused", 5)
+                    if isinstance(error, SystemExit):
+                        escaped.assert_called_once()
+                        self.assertIs(escaped.call_args.args[0].exc_value, error)
+                        reason = "supervisor_exited"
+                    else:
+                        escaped.assert_not_called()
+                        reason = "worker_or_boundary_failure"
+                    self.assertEqual(session.status, "stopped" if stop else reason)
+                    self.assertEqual(created, [proc])
+                    self.assertEqual(stop_seen, [True] if stop else [])
+                    self.assertEqual(proc.mock_calls, [])
+                    job.attach.assert_not_called()
+                    job.terminate.assert_not_called()
+                    loop.assert_not_called()
+                    self.assertEqual((session.reaped, session.wait(0), code), (False, False, 3))
+                    self.assertIn("teardown=UNCONFIRMED", out.getvalue())
+                    self.assertIn("worker_acquisition_unconfirmed=True", out.getvalue())
 
     def test_missing_dependency_exits_as_setup_failure(self):
         # -S hides the installed site packages in this fresh interpreter.
