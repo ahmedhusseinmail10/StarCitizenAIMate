@@ -39,3 +39,5 @@ AIM-STOR-007,Automated backup,Restore sample backup and verify hash,PROPOSED
 AIM-STOR-008,No hardcoded drive letters,Run with alternate root,PROPOSED
 AIM-STOR-009,Single drive support,Run all paths on one volume,PROPOSED
 AIM-STOR-010,Exclude large files,Verify git ignore rules and CI size check,PROPOSED
+AIM-BOARD-001,Perseus boarding routes,Start a route and check the observed arrival before reporting success,IMPLEMENTED
+AIM-QUEUE-001,Dashboard action queue,Run triggered actions in order and expose completion failure retry and removal,IMPLEMENTED

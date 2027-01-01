@@ -1,0 +1,17 @@
+{
+  "party": "my-group",
+  "events": [
+    {"seq":1,"kind":"transcript","request_id":"u1","text":"Accept all mission shares from my party."},
+    {"seq":2,"kind":"party_mission","party":"my-group","offer_id":"share-A","issued_seq":2,"expires_seq":14},
+    {"seq":3,"kind":"party_invitation","party":"another-group","offer_id":"invite-B","issued_seq":3,"expires_seq":8},
+    {"seq":4,"kind":"transcript","request_id":"u2","text":"Accept party invitation.","party":"another-group","offer_id":"invite-B","observed_seq":3},
+    {"seq":5,"kind":"transcript","request_id":"u3","text":"Accept the next shared mission."},
+    {"seq":6,"kind":"party_mission","party":"another-group","offer_id":"share-C","issued_seq":6,"expires_seq":14},
+    {"seq":7,"kind":"party_mission","party":"my-group","offer_id":"share-D","issued_seq":7,"expires_seq":14},
+    {"seq":8,"kind":"transcript","request_id":"u4","text":"Accept it."},
+    {"seq":9,"kind":"transcript","request_id":"u5","text":"Accept all mission shares from my party."},
+    {"seq":10,"kind":"transcript","request_id":"u6","text":"Cancel mission acceptance."},
+    {"seq":11,"kind":"transcript","request_id":"u5","text":"Accept all mission shares from my party."},
+    {"seq":12,"kind":"party_mission","party":"my-group","offer_id":"share-E","issued_seq":12,"expires_seq":14}
+  ]
+}

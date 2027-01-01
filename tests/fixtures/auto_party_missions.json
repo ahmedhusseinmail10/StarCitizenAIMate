@@ -1,0 +1,20 @@
+{
+  "party": "demo-party",
+  "events": [
+    {"seq": 1, "kind": "party_mission", "party": "demo-party", "offer_id": "already-visible"},
+    {"seq": 2, "kind": "request_auto", "request_id": "auto-1"},
+    {"seq": 3, "kind": "party_mission", "party": "demo-party", "offer_id": "first"},
+    {"seq": 4, "kind": "party_invitation", "party": "demo-party", "offer_id": "invitation"},
+    {"seq": 5, "kind": "party_mission", "party": "other-party", "offer_id": "other"},
+    {"seq": 6, "kind": "party_mission", "party": "demo-party", "offer_id": "first"},
+    {"seq": 7, "kind": "party_mission", "party": "demo-party", "offer_id": "expired", "issued_seq": 3, "expires_seq": 7},
+    {"seq": 8, "kind": "party_mission", "party": "demo-party", "offer_id": "second"},
+    {"seq": 9, "kind": "request_next", "request_id": "next-1"},
+    {"seq": 10, "kind": "party_mission", "party": "demo-party", "offer_id": "delayed", "issued_seq": 8},
+    {"seq": 11, "kind": "party_mission", "party": "demo-party", "offer_id": "one-only"},
+    {"seq": 12, "kind": "party_mission", "party": "demo-party", "offer_id": "no-longer-auto"},
+    {"seq": 13, "kind": "request_auto", "request_id": "auto-2"},
+    {"seq": 14, "kind": "cancel"},
+    {"seq": 15, "kind": "party_mission", "party": "demo-party", "offer_id": "after-cancel"}
+  ]
+}

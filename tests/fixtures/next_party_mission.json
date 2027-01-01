@@ -1,0 +1,12 @@
+{
+  "party": "demo-party",
+  "events": [
+    {"seq": 1, "kind": "party_mission", "party": "demo-party", "offer_id": "old"},
+    {"seq": 2, "kind": "request_next", "request_id": "request-1"},
+    {"seq": 3, "kind": "party_invitation", "party": "other", "offer_id": "invite"},
+    {"seq": 4, "kind": "party_mission", "party": "other", "offer_id": "outside"},
+    {"seq": 5, "kind": "party_mission", "party": "demo-party", "offer_id": "old"},
+    {"seq": 6, "kind": "party_mission", "party": "demo-party", "offer_id": "next"},
+    {"seq": 7, "kind": "party_mission", "party": "demo-party", "offer_id": "later"}
+  ]
+}

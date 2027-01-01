@@ -1,4 +1,4 @@
-"""Runtime 001 foundation. No game capture or input backend in this increment."""
+"""Boarding replay runtime and interactive AIMate settings."""
 from dataclasses import dataclass
 from enum import Enum
 import math
@@ -29,6 +29,10 @@ class Runtime:
         self.state=State.IDLE
         self.streak=0
         self.last_time=None
+    @property
+    def boarding_running(self):
+        return self.state in (State.SEARCH,State.ENTRANCE,State.TRANSIT)
+
     def configure(self,key,enabled):
         if key not in {c.key for c in COMMANDS if c.implemented}: raise ValueError('Command locked')
         if not enabled:
@@ -36,7 +40,7 @@ class Runtime:
         else: self.enabled.add(key)
     def start(self,key='board_perseus'):
         if key not in self.enabled or key!='board_perseus': raise ValueError('Command unavailable')
-        if self.state in (State.SEARCH,State.ENTRANCE,State.TRANSIT): raise ValueError('Task already running')
+        if self.boarding_running: raise ValueError('The Perseus boarding simulation is already running')
         self.state=State.SEARCH; self.streak=0; self.last_time=None
     def stop(self):
         self.state=State.STOPPED; self.streak=0; self.last_time=None
@@ -73,45 +77,176 @@ def load_scale(path):
     return 175
 
 def save_scale(path, value):
-    import json
+    from runtime_settings import store_json
     if type(value) is not int or value not in range(100,251,25): raise ValueError('Invalid scale')
-    path.parent.mkdir(parents=True,exist_ok=True)
-    temp=path.with_suffix('.tmp')
-    temp.write_text(json.dumps({'scale':value}),encoding='utf-8')
-    temp.replace(path)
+    store_json(path, {'scale':value})
 
-def build_ui(root, prefs=None):
+def build_ui(root, prefs=None, game_port=None):
     import tkinter as tk
     from tkinter import ttk
-    import time
     from tkinter import font
+    from pathlib import Path
+    assets = Path(__file__).resolve().parents[1] / 'assets'
+    if root.tk.call('tk', 'windowingsystem') == 'win32':
+        root.iconbitmap(default=str(assets / 'StarCitizen-AIMate.ico'))
     prefs=preference_path() if prefs is None else prefs
-    root.title('StarCitizen AIMate — Runtime 001 HF04 (simulation)')
-    root.geometry(f'{min(1200,root.winfo_screenwidth()-80)}x{min(850,root.winfo_screenheight()-100)}')
+    feature_pref = prefs.with_suffix(".mission-sharing.json")  # Preserve existing installations.
+    from runtime_action_list import ActionList, TITLES
+    from runtime_action_queue import ActionQueue
+    from runtime_game_actions import GameActions, PartyInvitationSession
+    from runtime_settings import AUTO_PROMPTS, restore_enabled_features, save_enabled_features
+    actions = GameActions(game_port) if game_port is not None else None
+    from runtime_boarding import BoardingSession, ExitTurretSession, LowerTurretSession, UpperTurretSession
+    from runtime_game_actions import WindowsGamePort
+    routes = {}
+    if isinstance(game_port, WindowsGamePort):
+        routes = {
+            "board_ship": BoardingSession(wait_for_game=True),
+            "board_lower_turret": LowerTurretSession(wait_for_game=True),
+            "board_upper_turret": UpperTurretSession(wait_for_game=True),
+            "exit_turret": ExitTurretSession(wait_for_game=True),
+        }
+    sessions = {"party": PartyInvitationSession(actions)} if actions is not None else {}
+    sessions.update(routes)
+    queue = ActionQueue(sessions)
+    root.title('SC AIMate' if actions else 'SC AIMate · Offline')
+    root.geometry(f'{min(2834,root.winfo_screenwidth()-80)}x{min(850,root.winfo_screenheight()-100)}')
     root.minsize(640,480)
     runtime=Runtime(); status=tk.StringVar(master=root,value=runtime.state.value)
-    def refresh(): status.set(runtime.state.value)
-    def stop(event=None): runtime.stop(); refresh()
-    def start():
-        try: runtime.start(); refresh()
-        except ValueError as exc: status.set(str(exc))
-    def sample():
-        labels=('hangar','ship_exterior','approaching_ship','ship_entrance','interaction_prompt','elevator','boarding','interior')
-        scores=dict.fromkeys(labels,0.0)
-        for k in {State.SEARCH:('hangar','ship_exterior'),State.ENTRANCE:('ship_entrance','elevator'),State.TRANSIT:('interior',)}.get(runtime.state,()): scores[k]=.95
-        runtime.observe(scores,time.monotonic()); refresh()
+    route_owned_input = False
+    def queue_feedback():
+        rows = queue.rows
+        if queue.active_key:
+            current = next(r for r in reversed(rows) if r.key == queue.active_key and r.state != "Cancelled")
+        else:
+            current = next((r for r in reversed(rows) if r.state != "Cancelled"), None)
+        return current
+
+    def refresh():
+        nonlocal route_owned_input
+        route_running = queue.active_key in routes
+        if route_running and not route_owned_input and actions.activity:
+            # The route has exclusive input until its worker exits. Reacquire
+            # focused game time before allowing the next idle nudge.
+            actions.keep_active(True)
+        route_owned_input = route_running
+        current = queue_feedback()
+        status.set(TITLES[current.key] if current and current.state == "Running" else
+                   current.state if current else runtime.state.value)
+        reflect_actions()
+        retryable = frozenset(
+            row.key for row in queue.rows if row.state in ("Failed", "Stopped", "Cancelled")
+            and queue.active_key is None and trigger_buttons[row.key].instate(["!disabled"]))
+        action_list.render(queue.rows, retryable)
+    timer = None
+    def stop_session(reason):
+        nonlocal timer
+        remember = set()
+        if actions and reason == "window_closed":
+            remember.update(key for key, label in AUTO_PROMPTS.items() if label in actions.auto)
+            if actions.activity:
+                remember.add("activity")
+        queue.stop()
+        listener = actions.keys if actions is not None else None
+        if timer is not None:
+            root.after_cancel(timer)
+            timer = None
+        if actions:
+            actions.stop(reason)
+        if listener is not None and listener.escape:
+            # A global Escape edge can arrive before the next UI poll.
+            remember.clear()
+        runtime.stop()
+        notice.set("")
+        refresh()
+        if actions is None:
+            return True
+        try:
+            save_enabled_features(feature_pref, reason, remember)
+        except OSError:
+            if reason == "window_closed":
+                notice.set("Stopped. Could not save your selection. Re-enable the switches to save them, or close with all off.")
+            else:
+                notice.set("Stopped. Could not clear the saved feature settings.")
+            return False
+        return True
+
+    def stop(event=None):
+        stop_session("escape" if getattr(event, "keysym", None) == "Escape" else "manual_stop")
+        schedule()
+
+    def close():
+        if stop_session("window_closed"):
+            root.destroy()
+        else:
+            schedule()
+
+    def schedule():
+        nonlocal timer
+        if timer is None and actions and (actions.running or queue.active_key is not None):
+            timer = root.after(80, poll)
+
+    def poll():
+        nonlocal timer
+        timer = None
+        previous = queue.rows
+        active = queue.active_key
+        before = actions.display_state()
+        if active is not None:
+            if (queue_feedback().state in ("Running", "Stopping") and
+                    (game_port.held(27) or (actions.keys and actions.keys.escape))):
+                stop_session("escape")
+            queue.poll()
+        else:
+            actions.tick()
+        if previous != queue.rows or active != queue.active_key or before != actions.display_state():
+            if active is not None:
+                current = queue_feedback()
+                notice.set(current.detail if current else "")
+            refresh()
+        schedule()
+
+    def trigger_action(key):
+        if queue.active_key == key:
+            queue.stop()
+        else:
+            queue.enqueue(key)
+        current = queue_feedback()
+        notice.set(current.detail if current else "")
+        refresh()
+        schedule()
+
+    def current_row(position, expected):
+        rows = queue.rows
+        return (0 <= position < len(rows) and rows[position].id == expected.id
+                and rows[position].key == expected.key)
+
+    def retry_action(position, expected):
+        if (current_row(position, expected) and trigger_buttons[expected.key].instate(["!disabled"])
+                and queue.retry(position)):
+            notice.set(queue_feedback().detail)
+            refresh()
+            schedule()
+
+    def dismiss_action(position, expected):
+        if current_row(position, expected) and queue.dismiss(position):
+            current = queue_feedback()
+            notice.set(current.detail if current else "")
+            refresh()
+            schedule()
     bg='#10161d'; fg='#e3e7eb'; cyan='#55d9ef'
     style=ttk.Style(root); style.theme_use('clam'); root.configure(bg=bg)
     normal=font.Font(root=root,family='Segoe UI',size=12)
     heading=font.Font(root=root,family='Segoe UI',size=16,weight='bold')
-    large=font.Font(root=root,family='Segoe UI',size=20,weight='bold')
+    row_title=font.Font(root=root,family='Segoe UI',size=14,weight='bold')
+    phrase_font=font.Font(root=root,family='Segoe UI',size=9)
+    compact=font.Font(root=root,family='Segoe UI',size=10)
+    chrome=font.Font(root=root,family='Segoe UI',size=12)
     style.configure('.',background=bg,foreground=fg,font=normal)
-    style.configure('TNotebook.Tab',background='#263541',foreground=fg,padding=8)
-    style.map('TNotebook.Tab',background=[('selected','#214956')],foreground=[('selected',cyan)])
-    style.map('TNotebook.Tab',expand=[('selected',[0,0,0,0]),('!selected',[0,0,0,0])],background=[('selected','#214956')],foreground=[('selected',cyan)])
     style.configure('TButton',background='#263541',foreground=fg)
+    style.configure('TEntry',fieldbackground='#1c2b35',foreground=fg,insertcolor=fg,padding=6)
     style.map('TButton',background=[('active','#315564')])
-    style.configure('Stop.TButton',background='#a52c35',foreground='white')
+    style.configure('Stop.TButton',background='#783741',foreground='white',font=chrome)
     style.map('Stop.TButton',background=[('active','#c13742')],foreground=[('active','white')])
     style.map('TCheckbutton',background=[('disabled',bg),('active',bg)],foreground=[('disabled','#a9b5c0'),('active',fg)])
     style.configure('Vertical.TScrollbar',background='#526574',troughcolor=bg,arrowcolor=fg,bordercolor=bg,lightcolor='#526574',darkcolor='#526574')
@@ -124,32 +259,44 @@ def build_ui(root, prefs=None):
     notice=tk.StringVar(master=root)
     def apply_scale(event=None):
         value=int(scale.get()); factor=value/100
-        for f,base in ((normal,12),(heading,16),(large,20)): f.configure(size=round(base*factor))
+        action_list.set_scale(value)
+        # Keep the chosen body size stable. Window size controls card reflow only.
+        base_points=min(12,20/root.winfo_fpixels('1p'))
+        for f,base in ((normal,12),(heading,16),(row_title,14)):
+            f.configure(size=max(1,round(base_points*factor*base/12)))
+        compact.configure(size=-max(12,round(normal.metrics("ascent")*0.76)))
+        phrase_font.configure(size=-max(11,round(normal.metrics("ascent")*.64)))
+        style.configure("Compact.TButton",font=compact,padding=(4,2))
+        style.configure("Remove.TButton",font=compact,padding=(2,1),background="#1a252f",foreground="#bdd6d5",borderwidth=0)
         style.configure('TButton',padding=max(6,round(6*factor)))
-        style.configure('Stop.TButton',padding=max(6,round(6*factor)))
         pixels=max(24,normal.metrics('linespace'))
         style.configure('TCombobox',arrowsize=pixels,padding=max(6,pixels//5))
         style.configure('Vertical.TScrollbar',arrowsize=pixels,width=pixels)
         style.configure('TCheckbutton',indicatorsize=pixels,padding=max(4,pixels//6))
-        style.configure('TNotebook.Tab',padding=(pixels//2,pixels//4))
-        selector.configure(width=8)
+        chrome.configure(size=compact.cget('size'))
+        style.configure('Stop.TButton',padding=(10,4))
         for image,checked,locked in indicators:
-            image.configure(width=pixels,height=pixels)
-            image.put(bg,to=(0,0,pixels,pixels))
-            image.put('#8799a8' if locked else cyan,to=(1,1,pixels-1,pixels-1))
-            image.put(bg,to=(4,4,pixels-4,pixels-4))
-            if checked:
-                image.put(cyan,to=(7,7,pixels-7,pixels-7))
-        root.after_idle(size_actions)
+            from math import sqrt
+            width = pixels * 2
+            image.configure(width=width,height=pixels)
+            image.blank()
+            radius = pixels / 2
+            center = width-radius if checked else radius
+            for y in range(pixels):
+                dy = y + 0.5 - radius
+                dx = sqrt(max(0,radius**2-dy**2))
+                image.put('#344450' if locked else '#248371' if checked else '#536474',
+                          to=(round(radius-dx), y, round(width-radius+dx), y+1))
+                if abs(dy) < radius-3:
+                    dx = sqrt((radius-3)**2-dy**2)
+                    image.put('#899aa6' if locked else '#f1f7f8',to=(round(center-dx),y,round(center+dx),y+1))
+
+
+        reflow()
         if event is not None:
-            try: save_scale(prefs,value); notice.set('Text scaling saved')
+            try: save_scale(prefs,value); notice.set('')
             except OSError: notice.set('Could not save text scaling')
-    bar=ttk.Frame(root,padding=8); bar.pack(fill='x')
-    ttk.Label(bar,text='Text scale').pack(side='left')
-    selector=ttk.Combobox(bar,textvariable=scale,values=list(range(100,251,25)),state='readonly',width=8,font=normal); selector.pack(side='left',padx=8); selector.bind('<<ComboboxSelected>>',apply_scale)
-    ttk.Label(bar,text='%').pack(side='left')
-    ttk.Label(bar,textvariable=notice).pack(side='left',padx=8)
-    tabs=ttk.Notebook(root); tabs.pack(fill='both',expand=True,padx=8,pady=8)
+
     def scroll_panel(tab):
         canvas=tk.Canvas(tab,bg=bg,highlightthickness=0); scroll=ttk.Scrollbar(tab,orient='vertical',style='Vertical.TScrollbar',command=canvas.yview)
         canvas.configure(yscrollcommand=scroll.set); scroll.pack(side='right',fill='y'); canvas.pack(side='left',fill='both',expand=True)
@@ -160,67 +307,89 @@ def build_ui(root, prefs=None):
         def resize(e):
             canvas.itemconfigure(window,width=e.width)
             update_region()
-            for child in panel.winfo_children():
-                if isinstance(child,ttk.Label): child.configure(wraplength=max(100,e.width-48))
         canvas.bind('<Configure>',resize)
         def wheel(e):
-            if str(e.widget).startswith(str(tab)): canvas.yview_scroll(-1 if e.delta>0 else 1,'units')
+            if str(e.widget).startswith(str(action_list.rail)):
+                action_list.canvas.yview_scroll(-1 if e.delta>0 else 1, 'units')
+            elif str(e.widget).startswith(str(tab)):
+                canvas.yview_scroll(-1 if e.delta>0 else 1,'units')
         root.bind('<MouseWheel>',wheel,add='+')
         return panel,canvas
-    home_tab=ttk.Frame(tabs); settings=ttk.Frame(tabs); tabs.add(home_tab,text='Runtime',padding=0); tabs.add(settings,text='Settings',padding=0)
-    # Keep stop outside both scrolling panels and visible on either tab.
-    stop_bar=ttk.Frame(root,padding=(8,4)); stop_bar.pack(side='bottom',fill='x',before=tabs)
-    emergency=ttk.Button(stop_bar,text='EMERGENCY STOP (Esc)',style='Stop.TButton',command=stop)
-    emergency.pack(fill='x')
-    home,home_canvas=scroll_panel(home_tab)
-    ttk.Label(home,text='StarCitizen AIMate',font=large,foreground=cyan).pack(anchor='w')
-    ttk.Label(home,text='RSI Perseus | Main elevator | SIMULATION ONLY',wraplength=0).pack(anchor='w',pady=8)
-    ttk.Label(home,textvariable=status,font=heading,wraplength=0).pack(anchor='w',pady=12)
-    actions=ttk.Frame(home); actions.pack(anchor='nw',fill='x')
-    for text,command in (('Start boarding simulation',start),('Submit simulated observation',sample)):
-        ttk.Button(actions,text=text,command=command).pack(fill='x',pady=6)
-    def size_actions(e=None):
-        width=min(home.winfo_width(),max(w.winfo_reqwidth() for w in actions.winfo_children())+24)
-        actions.configure(width=max(1,width))
-        actions.pack_configure(fill='none')
-        actions.pack_propagate(False)
-        actions.configure(height=sum(w.winfo_reqheight()+12 for w in actions.winfo_children()))
-    home.bind('<Configure>',size_actions,add='+')
+    page=ttk.Frame(root)
+    page.pack(fill="both",expand=True)
+    footer=ttk.Frame(root,padding=(10,4))
+    footer.pack(side="bottom",fill="x",before=page)
+    emergency=ttk.Button(footer,text="Stop (Esc)",style="Stop.TButton",command=stop)
+    emergency.pack(side="right")
+    ttk.Label(footer,textvariable=status,font=chrome,wraplength=240).pack(side="left")
+    issue=ttk.Label(footer,textvariable=notice,font=chrome,foreground="#efcba2")
+    issue.pack(side="left",padx=6)
+    footer.bind("<Configure>", lambda e: issue.configure(wraplength=max(100,e.width-emergency.winfo_reqwidth()-280)))
     root._aimate_emergency=emergency
-    ttk.Label(home,text='No game input, capture or model loaded.',wraplength=0).pack(anchor='w',pady=8)
-    panel,canvas=scroll_panel(settings)
-    ttk.Label(panel,text='Ship support',font=heading,foreground=cyan).pack(anchor='w')
-    for ship in SHIPS: ttk.Label(panel,text=ship+(' — simulation' if ship==SHIPS[0] else ' — planned / locked'),wraplength=0).pack(anchor='w')
-    variables=[]; buttons=[]
-    for group in dict.fromkeys(c.group for c in COMMANDS):
-        ttk.Label(panel,text=group,font=heading,foreground=cyan).pack(anchor='w',pady=(12,4))
-        for c in (c for c in COMMANDS if c.group==group):
-            v=tk.BooleanVar(master=root,value=c.implemented); variables.append(v)
-            b=ttk.Checkbutton(panel,text=c.title+('' if c.implemented else ' — planned'),variable=v,command=lambda k=c.key,v=v:(runtime.configure(k,v.get()),refresh())); b.pack(anchor='w',pady=2); buttons.append(b)
-            off=tk.PhotoImage(master=root); on=tk.PhotoImage(master=root)
-            indicators.extend(((off,False,not c.implemented),(on,True,not c.implemented)))
-            b.configure(image=[str(off),'selected',str(on)],compound='left')
-            # Remove the theme's fixed-size indicator; retain native checkbutton behavior.
-            style.layout('Scaled.TCheckbutton',[('Checkbutton.padding',{'sticky':'nswe','children':[('Checkbutton.focus',{'sticky':'nswe','children':[('Checkbutton.label',{'sticky':'nswe'})]})]})])
-            b.configure(style='Scaled.TCheckbutton')
-            if not c.implemented: b.state(['disabled'])
-    def wrap(e):
-        for child in panel.winfo_children():
-            if isinstance(child,ttk.Label): child.configure(wraplength=max(200,e.width-30))
-    panel.bind('<Configure>',wrap,add='+')
+    panel,canvas=scroll_panel(page)
+    action_list = ActionList(page, footer, emergency, page.pack_slaves()[0], retry_action, dismiss_action)
+    from runtime_settings import build_settings
+    style.layout('Scaled.TCheckbutton',[('Checkbutton.padding',{'sticky':'nswe','children':[('Checkbutton.focus',{'sticky':'nswe','children':[('Checkbutton.label',{'sticky':'nswe'})]})]})])
+    buttons,selector,reflect_actions,reflow=build_settings(panel,canvas,prefs,normal,
+        heading,row_title,compact,phrase_font,refresh,indicators,scale,apply_scale,notice,actions,schedule,
+        assets / 'StarCitizen-AIMate.png', routes, trigger_action,
+        lambda: queue.active_key, queue.pending, lambda: queue.releasing)
+    trigger_buttons = {button.master.winfo_name(): button for button in buttons
+                       if button.master.winfo_name() in sessions}
+    if actions is not None:
+        try:
+            restore_enabled_features(feature_pref, actions)
+        except (OSError, ValueError):
+            notice.set("Could not restore saved features.")
+    refresh()
     root._aimate_indicators=indicators
-    root.bind('<Escape>',stop); root.protocol('WM_DELETE_WINDOW',lambda:(runtime.stop(),root.destroy()))
+    root.bind('<Escape>',stop); root.protocol('WM_DELETE_WINDOW',close)
     apply_scale()
-    return runtime,tabs,selector,canvas,buttons,normal
+    schedule()
+    return runtime,page,selector,canvas,buttons,normal
 
 def main():
     import sys
+    if sys.argv[1:2] == ['--replay-transcripts']:
+        from transcript_replay import replay_transcripts
+        from mission_replay import main as replay_main
+        return replay_main(sys.argv[2:], replay_transcripts)
+    if sys.argv[1:2] == ['--replay-auto-party-invitation']:
+        from invitation_replay import replay_auto_invitation
+        from mission_replay import main as replay_main
+        return replay_main(sys.argv[2:], replay_auto_invitation)
+    if sys.argv[1:2] == ['--replay-party-invitation']:
+        from invitation_replay import replay_invitation
+        from mission_replay import main as replay_main
+        return replay_main(sys.argv[2:], replay_invitation)
+    if sys.argv[1:2] == ['--replay-next-mission']:
+        from mission_replay import main as replay_main, replay_next
+        return replay_main(sys.argv[2:], replay_next)
+    if sys.argv[1:2] == ['--replay-missions']:
+        from mission_replay import main as replay_main
+        return replay_main(sys.argv[2:])
     if sys.platform=='win32':
         import ctypes
+        # AIMate.exe requests elevation in its manifest. Enforce the same
+        # requirement for direct Python launches before setting up Tk or input.
+        try:
+            administrator = ctypes.windll.shell32.IsUserAnAdmin()
+        except (OSError, AttributeError):
+            administrator = False
+        if not administrator:
+            raise SystemExit("AIMate requires administrator privileges. Open AIMate.exe and approve the Windows administrator prompt.")
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('StarCitizen.AIMate.Runtime')
         try: ctypes.windll.shcore.SetProcessDpiAwareness(2)
         except Exception:
             try: ctypes.windll.user32.SetProcessDPIAware()
             except Exception: pass
     import tkinter as tk
-    root=tk.Tk(); build_ui(root); root.mainloop()
+    port = None
+    if sys.platform == 'win32':
+        from runtime_game_actions import WindowsGamePort
+        try:
+            port = WindowsGamePort()
+        except (ImportError,OSError,AttributeError):
+            pass
+    root=tk.Tk(); build_ui(root,game_port=port); root.mainloop()
 if __name__=='__main__': main()

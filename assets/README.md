@@ -1,2 +1,2 @@
 # assets
-Approved logo must be confirmed by owner before inclusion. Theme black/silver/cyan.
+The owner supplied `StarCitizen-AIMate.png` for the runtime header and `StarCitizen-AIMate.ico` for the Windows executable and window icon. Both files are kept in their original form.

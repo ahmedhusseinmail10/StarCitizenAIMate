@@ -1,0 +1,11 @@
+{
+  "wake_phrase": "fixture marker 017",
+  "timeout_turns": 2,
+  "party": "fixture-party",
+  "events": [
+    {"seq":1,"kind":"command","origin_seq":1,"request_id":"before","wake_id":"token-a","text":"Accept the next shared mission"},
+    {"seq":2,"kind":"wake","origin_seq":2,"wake_id":"token-a","text":"fixture marker 017"},
+    {"seq":3,"kind":"command","origin_seq":3,"request_id":"once","wake_id":"token-a","text":"Accept the next shared mission"},
+    {"seq":4,"kind":"party_mission","party":"fixture-party","offer_id":"share","issued_seq":4,"expires_seq":6}
+  ]
+}
