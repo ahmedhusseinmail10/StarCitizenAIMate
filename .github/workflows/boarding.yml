@@ -11,11 +11,22 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install pytest numpy pillow opencv-python psutil onnxruntime
-      - name: Test the queue, route triggers, settings and local asset restore
+      - name: Test the queue, startup and local asset restore
         run: >
-          python -m pytest -q tests/test_runtime_action_queue.py tests/test_boarding_trigger.py
-          tests/test_action_list_retry.py tests/test_runtime_settings.py tests/test_runtime_admin_startup.py
+          python -m pytest -q tests/test_runtime_action_queue.py tests/test_runtime_admin_startup.py
           tests/test_boarding_assets.py
+      - name: Test dashboard interactions in fresh Windows processes
+        shell: pwsh
+        run: |
+          # Repeated Tk initialization in one interpreter can lose tcl_findLibrary on Windows.
+          $collected = python -m pytest --collect-only -q tests/test_runtime_settings.py tests/test_boarding_trigger.py tests/test_action_list_retry.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $cases = @($collected | Where-Object { $_ -match '^tests[/\\].+\.py::' })
+          if ($cases.Count -eq 0) { throw 'No dashboard tests collected' }
+          foreach ($case in $cases) {
+            python -m pytest -q $case
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - name: Check boarding inputs and the elevator approach with synthetic frames
         run: >
           python -m pytest -q boarding/POC-Boarding-Route-01/test_boarding_inputs.py
