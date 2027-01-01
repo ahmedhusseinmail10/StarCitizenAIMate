@@ -99,6 +99,10 @@ class World:
         self.instance = self.target = self.cite = self.expiry = None
         self.boxes = []
 
+    def fail_observation(self, reason):
+        self.pending = self.completed = None
+        self.clear(reason)
+
     def start(self, source, profile, ms=0):
         if self.active and serialize_profile(profile) != self.profile_json:
             raise ValueError("active profile change requires transition")
@@ -134,15 +138,23 @@ class World:
         if (not self.active or frame["source"] != self.source or serialize_profile(profile) != self.profile_json
                 or frame["ms"] != self.ms or frame["index"] <= self.last_index):
             raise ValueError("invalid dispatch")
-        job = Job(self.epoch, json.dumps(citation(frame)), self.profile_json, capture(frame))
+        try:
+            job = Job(self.epoch, json.dumps(citation(frame)), self.profile_json, capture(frame))
+        except Exception:
+            self.fail_observation("capture failed")
+            raise
         self.pending, self.completed = job, None
         return job
 
     def finish(self, job):
         if job is None or job is not self.pending:
             raise ValueError("retired or unissued dispatch")
-        boxes = evidence(job.pixels, json.loads(job.citation_json), json.loads(job.profile_json))
-        self.completed = Completion(job, json.dumps(boxes))
+        try:
+            boxes = evidence(job.pixels, json.loads(job.citation_json), json.loads(job.profile_json))
+            self.completed = Completion(job, json.dumps(boxes))
+        except Exception:
+            self.fail_observation("observation failed")
+            raise
         self.pending = None
         return self.completed
 
