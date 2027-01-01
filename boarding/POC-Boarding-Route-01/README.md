@@ -23,10 +23,10 @@ The ship approach uses a Windows FFmpeg build with `gfxcapture` on PATH, Windows
 
 ## Replaying the tests
 
-Restore the test assets in the asset inventory as well as the runtime references. For tests that replay the independent full walkthrough, set `PERSEUS_FRAME_DIR` to the directory containing the `lower/` and `upper/` numbered JPEG sequences. From the repository root on Windows, run the route and checkpoint tests with the application's Python environment.
+Restore the test assets in the asset inventory as well as the runtime references. For tests that replay the independent full walkthrough, set `PERSEUS_FRAME_DIR` to the directory containing the `lower/` and `upper/` numbered JPEG sequences. The replay uses the included Windows OCR helper in `installer/PromptOcr.exe`. To rebuild it, run `installer/build-prompt-ocr.ps1`. Run the tests from the repository root with the application's Python environment.
 
 ```powershell
-python -m pytest -q boarding/POC-Boarding-Route-01 boarding/Perseus-Lower-Turret-Training boarding/Perseus-Upper-Turret-Training
+.\.venv\Scripts\python.exe -m pytest -q boarding/POC-Boarding-Route-01 boarding/Perseus-Lower-Turret-Training boarding/Perseus-Upper-Turret-Training
 ```
 
 The replay tests read existing views and exercise the route logic. A live boarding trial also depends on the current game session, frame timing and the character's starting pose.
