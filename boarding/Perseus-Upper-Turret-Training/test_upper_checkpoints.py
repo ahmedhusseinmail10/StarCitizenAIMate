@@ -26,7 +26,7 @@ class UpperCheckpoints(unittest.TestCase):
     def test_deployment_inventory(self):
         refs = checkpoints.HERE / "checkpoint-references"
         manifest = (refs / "required.txt").read_text(encoding="ascii").splitlines()
-        names = (*checkpoints.VIEWS, *checkpoints.UPPER_ENTRY, "upper-entry-flash", "ladder-climb-controls")
+        names = (checkpoints.START_LADDER, *checkpoints.VIEWS, *checkpoints.UPPER_ENTRY, "upper-entry-flash", "ladder-climb-controls")
         self.assertCountEqual(manifest, (f"{name}.png" for name in names))
         for name,view in checkpoints.VIEWS.items():
             with self.subTest(name=name), Image.open(refs / (name + ".png")) as image:
