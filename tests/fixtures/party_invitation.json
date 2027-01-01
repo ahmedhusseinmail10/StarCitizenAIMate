@@ -1,0 +1,13 @@
+{
+  "events": [
+    {"seq":1,"kind":"party_mission","party":"group-A","offer_id":"mission","issued_seq":1,"expires_seq":12},
+    {"seq":2,"kind":"request_invitation","party":"group-A","offer_id":"mission","request_id":"r1","observed_seq":1},
+    {"seq":3,"kind":"party_invitation","party":"group-A","offer_id":"invite","issued_seq":3,"expires_seq":12},
+    {"seq":4,"kind":"party_invitation","party":"group-B","offer_id":"invite","issued_seq":4,"expires_seq":12},
+    {"seq":5,"kind":"request_invitation","party":"group-A","offer_id":"invite","request_id":"r2","observed_seq":3},
+    {"seq":6,"kind":"party_invitation","party":"group-B","offer_id":"invite","issued_seq":4,"expires_seq":12},
+    {"seq":7,"kind":"request_invitation","party":"group-B","offer_id":"invite","request_id":"r3","observed_seq":6},
+    {"seq":8,"kind":"party_invitation","party":"group-B","offer_id":"invite","issued_seq":4,"expires_seq":12},
+    {"seq":9,"kind":"request_invitation","party":"group-B","offer_id":"invite","request_id":"r4","observed_seq":8}
+  ]
+}

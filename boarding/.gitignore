@@ -1,0 +1,12 @@
+# Device-local recognition, voice and replay material.
+*.png
+*.jpg
+*.jpeg
+*.bmp
+*.webp
+*.wav
+*.mp4
+*.mkv
+*.avi
+*.mov
+*.jsonl

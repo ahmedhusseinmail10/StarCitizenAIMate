@@ -1,6 +1,14 @@
 # Requirements
 
-Proposed baseline for owner review. All product acceptance tests remain pending.
+The original baseline below records the proposed product requirements. Current implementation and verification status are tracked in the [traceability table](../requirements/traceability.csv).
+
+## AIM-BOARD-001
+
+Run the selected Perseus boarding route and verify arrival visually before marking it complete. The [boarding guide](BOARDING.md) records the starting conditions and demonstrated upper-turret result.
+
+## AIM-QUEUE-001
+
+Run triggered actions in order and show their outcomes. Allow retry or removal of a stopped action. The [queue tests](../tests/test_runtime_action_queue.py) cover these transitions.
 
 ## AIM-CORE-001
 Lightweight Windows utility.

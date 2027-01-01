@@ -1,0 +1,19 @@
+{
+  "events": [
+    {"kind": "enable", "seq": 1},
+    {"kind": "focus_game", "seq": 2},
+    {"seq": 3, "kind": "party_mission", "party": "group-A", "offer_id": "mission", "issued_seq": 1, "expires_seq": 18},
+    {"seq": 4, "kind": "party_invitation", "party": "group-A", "offer_id": "invite", "issued_seq": 3, "expires_seq": 18},
+    {"kind": "uncertain", "seq": 5},
+    {"seq": 6, "kind": "party_invitation", "party": "group-A", "offer_id": "invite", "issued_seq": 3, "expires_seq": 18},
+    {"seq": 7, "kind": "party_invitation", "party": "group-A", "offer_id": "invite", "issued_seq": 3, "expires_seq": 18},
+    {"seq": 8, "kind": "party_invitation", "party": "group-A", "offer_id": "invite", "issued_seq": 3, "expires_seq": 18},
+    {"kind": "absent", "seq": 9},
+    {"seq": 10, "kind": "party_invitation", "party": "group-B", "offer_id": "invite", "issued_seq": 4, "expires_seq": 18},
+    {"seq": 11, "kind": "party_invitation", "party": "group-B", "offer_id": "invite", "issued_seq": 4, "expires_seq": 18},
+    {"kind": "focus_lost", "seq": 12},
+    {"kind": "focus_game", "seq": 13},
+    {"seq": 14, "kind": "party_invitation", "party": "group-A", "offer_id": "invite", "issued_seq": 3, "expires_seq": 18},
+    {"kind": "stop", "seq": 15}
+  ]
+}

@@ -39,3 +39,5 @@ TC-AIM-STOR-007,AIM-STOR-007,Restore sample backup and verify hash,NOT_RUN
 TC-AIM-STOR-008,AIM-STOR-008,Run with alternate root,NOT_RUN
 TC-AIM-STOR-009,AIM-STOR-009,Run all paths on one volume,NOT_RUN
 TC-AIM-STOR-010,AIM-STOR-010,Verify git ignore rules and CI size check,NOT_RUN
+TC-AIM-BOARD-001,AIM-BOARD-001,From LOWER DECK reach the upper seat through the closed TORPEDO BAY door and verify completion,DEMONSTRATED
+TC-AIM-QUEUE-001,AIM-QUEUE-001,Exercise completion failure retry and removal with controlled sessions in test_runtime_action_queue.py,TESTED
